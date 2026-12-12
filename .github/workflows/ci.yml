@@ -25,5 +25,9 @@ jobs:
       - name: Suite smoke
         run: |
           faultline doctor
-          faultline run --target honest_seal --fault timeout
-          faultline run --target silent_green --fault disk_full; test $? -eq 1
+          faultline run --target honest_seal --fault timeout --no-baseline
+          set +e
+          faultline run --target silent_green --fault disk_full --no-baseline
+          code=$?
+          set -e
+          test "$code" -eq 1
