@@ -1,0 +1,17 @@
+# Example suite declaration (documentation). CLI uses built-in grid.
+# faultline run --target honest_seal --target silent_green
+schema: faultline.suite_decl.v1
+targets:
+  - honest_seal
+  - silent_green
+faults:
+  - baseline
+  - clock_skew
+  - disk_full
+  - corrupt_bytes
+  - truncated_write
+  - timeout
+  - mid_op_kill
+  - empty_evidence
+  - banned_vocab
+note: Declarative example only — runner currently takes CLI flags.

@@ -1,0 +1,14 @@
+cff-version: 1.2.0
+title: "DUP Faultline"
+message: "If you use this software, please cite it as below."
+type: software
+authors:
+  - family-names: Dabranski
+    given-names: Uladzimir
+    alias: Gruver87
+repository-code: "https://github.com/Gruver87/dup-faultline"
+license: MIT
+version: "0.1.0"
+abstract: >-
+  Honesty chaos choreographer for DUP Labs — injects scripted honesty faults
+  and certifies fail-closed vs silent-green. Never PASS. Not a security audit.

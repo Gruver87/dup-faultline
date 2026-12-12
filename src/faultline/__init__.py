@@ -1,0 +1,8 @@
+"""DUP Faultline — honesty chaos choreographer.
+
+Certify fail-closed vs silent-green under injected faults.
+Never PASS. ready is always false. Not a security audit. Not soak.
+"""
+
+__version__ = "0.1.0"
+__all__ = ["__version__"]
