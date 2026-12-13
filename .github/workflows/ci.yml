@@ -25,9 +25,18 @@ jobs:
       - name: Suite smoke
         run: |
           faultline doctor
+          faultline audit
+          faultline catalog
+          faultline validate --strict examples/scenario.quick.toml
+          faultline run --target honest_seal --fault timeout --no-baseline --jobs 2 --seed ci-smoke --junit /tmp/fl-honesty.xml
           faultline run --target honest_seal --fault timeout --no-baseline
           set +e
           faultline run --target silent_green --fault disk_full --no-baseline
           code=$?
           set -e
-          test "$code" -eq 1
+          test "$code" -eq 3
+          set +e
+          faultline demo --out /tmp/fl-demo --lang en
+          demo=$?
+          set -e
+          test "$demo" -eq 3

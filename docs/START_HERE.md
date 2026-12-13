@@ -4,20 +4,39 @@
 
 ## What this is
 
-Faultline injects **honesty faults** (disk full, clock skew, corrupt bytes, …) into targets and builds a **certification matrix**: each cell is `FAIL_CLOSED` or `SILENT_GREEN` (or other non-PASS verdicts).
+Faultline injects **honesty faults** into targets and builds a **certification matrix**: `FAIL_CLOSED` / `SILENT_GREEN` / `UNTESTED` / `UNVERIFIABLE`.
 
 Green CI ≠ soak. Matrix observed ≠ security audit. `ready` is always `false`.
 
-## 3 commands
+## 5-minute path (shelf-ready)
 
 ```powershell
 pip install -e ".[dev]"
-faultline doctor
-faultline run
-faultline run --seal .\data\pack0 --matrix-md .\data\matrix.md
+faultline audit
+faultline catalog
+faultline portrait --lang ru
+faultline run --junit .faultline/honesty.xml --portrait .faultline/portrait
+# exit 3 = SILENT_GREEN rupture (CI fail); exit 0 ≠ PASS
 ```
 
-Exit code `1` if any `SILENT_GREEN` cell — that is an honesty failure, not a grade.
+| Command | Why it exists |
+|---------|----------------|
+| `audit` | Catalog × evidence — full self-auditor |
+| `portrait` | **Our face** — seismograph HTML, not “passed” |
+| `catalog` | Honesty-trap hub (unique — not Litmus infra) |
+| `diagnose` | Rupture-first findings |
+| `compare` | Hole-delta between two runs (no %) |
+| `run --junit/--jobs/--seed` | CI + parallel + replay |
+| hypotheses in scenario | Honesty gates (not error_rate %) |
+| `init` / `demo` | Scaffold / one-shot artifacts |
+
+Exit `1` = ≥1 `SILENT_GREEN` (honesty failure). Exit `0` = no silent-green **this run** — still not PASS.
+
+## 0.2.2 contract
+
+- Effect gate: `FAIL_CLOSED` only with inject effect evidence; else `UNVERIFIABLE`.
+- Phases: `sot` → `inject` → `eot` → `settle`.
+- Human report always lists what is **not** proved.
 
 ## MCP
 
@@ -31,11 +50,10 @@ Exit code `1` if any `SILENT_GREEN` cell — that is an honesty failure, not a g
 }
 ```
 
-Or: `uvx --from dup-faultline dup-faultline-mcp`
+Or: `uvx --from dup-faultline dup-faultline-mcp` · or `faultline init` writes `.mcp.json`.
 
 ## Glama Docker (venv)
 
-Build steps:
 ```json
 [
   "python3 -m venv /opt/faultline",
@@ -43,7 +61,4 @@ Build steps:
 ]
 ```
 
-CMD:
-```json
-["mcp-proxy", "--", "/opt/faultline/bin/dup-faultline-mcp"]
-```
+CMD: `["mcp-proxy", "--", "/opt/faultline/bin/dup-faultline-mcp"]`

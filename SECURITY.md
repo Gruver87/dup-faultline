@@ -1,7 +1,10 @@
 # Security
 
-- No network listeners in the core CLI (MCP is stdio).
+- MCP transport is **stdio** (no remote bind).
+- **Loopback-only** network toxic (`127.0.0.1`) may open a short-lived local listener for probes — never a public/cluster chaos daemon.
 - No secrets required. Do not put API keys in this repo.
-- Fault injectors are cooperative / in-process — not a privilege escalation toolkit.
+- Fault injectors are cooperative / in-process or local subprocess — not a privilege escalation toolkit.
+- `CommandTarget` runs `shell=False` with caller-supplied argv; treat argv as a trust boundary (same as any CI script).
+- Pack verify checks suite digest + cell-chain tip + receipt fingerprints — integrity of observed bytes, **not** author identity.
 - Faultline is **not** a substitute for a professional security audit.
 - Report issues via GitHub Security Advisories on `Gruver87/dup-faultline`.

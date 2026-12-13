@@ -1,0 +1,21 @@
+schema = "faultline.scenario.v1"
+targets = ["honest_seal"]
+faults = ["baseline", "timeout", "disk_full"]
+include_baseline = true
+with_network_toxic = false
+seed = "hyp-demo"
+note = "Honesty hypotheses — held ≠ PASS."
+
+[[hypotheses]]
+id = "no_ruptures"
+kind = "no_silent_green"
+
+[[hypotheses]]
+id = "disk_lands"
+kind = "landing_required"
+fault = "disk_full"
+
+[[hypotheses]]
+id = "fog_budget"
+kind = "max_unverifiable"
+max = 0

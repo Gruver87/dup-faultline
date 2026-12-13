@@ -1,13 +1,101 @@
-# Changelog — DUP Faultline
+﻿# Changelog — DUP Faultline
+
+## 0.2.7
+
+- Triple-auditor polish (Qwen/DeepSeek/principal consensus):
+  - **Seed-stable receipts** (`fired_at_ms` + `receipt_id`) for reproducible packs
+  - Honesty **hypotheses** in scenario (`no_silent_green`, `landing_required`, `dimension_exercised`, `max_unverifiable`, …)
+  - Network toxic **bandwidth** mode (KB/s throttle, loopback)
+  - MCP shim `pipe_lines()` live batch transformer
+  - `examples/scenario.hypotheses.toml`; package-data `py.typed`
+- Soak / PASS: **not** claimed
+
+## 0.2.6
+
+- Full auditor pass (`docs/AUDIT.md`) — minutiae vs litmus/Toxiproxy/ChaosMCP
+- **Exit codes 0/1/2/3** — `3` = SILENT_GREEN rupture (CI-native, never “passed”)
+- Scenario **strict unknown keys** + closest-name hint (`dealy` → caught)
+- Suite `warnings[]` ledger + per-cell `landing` (observed-vs-injected)
+- `run --junit PATH` first-class
+- `faultline audit` — catalog × on-disk evidence (+ selftest)
+- MCP: `faultline_catalog`, `faultline_audit`
+- `py.typed`; pack receipt recompute via `hash_hotpath`
+- Soak / PASS: **not** claimed
+
+## 0.2.5
+
+- Technical supremacy layer (peer strengths inverted, our face kept):
+  - `faultline catalog` — honesty-trap hub (not infra chaos templates)
+  - `faultline diagnose` — rupture-first (SILENT_GREEN > UNVERIFIABLE)
+  - `faultline compare` — hole-delta between signatures (refuse %)
+  - `run --jobs N` — process-isolated parallel cells (env-safe)
+  - `run --seed` — stable experiment_id for CI replay
+  - Faults: `stale_claim`, `schema_drift` (mcpfault silent modes > our matrix)
+  - Portrait **phase ribbon** (sot>inject>eot>settle)
+- Soak / PASS: **not** claimed
+
+## 0.2.4
+
+- **Product face:** Honesty Seismograph (invert litmus/chaos “passed” reports)
+  - `faultline portrait` > `portrait.html` + `signature.json` + `seismograph.txt` + JUnit
+  - Hero metric = residual holes / ruptures — **refuse % scores**
+  - Offline HTML, no CDN/telemetry; SILENT_GREEN pulses as rupture
+  - `run --portrait`, `demo` embeds portrait; MCP `faultline_portrait`
+- Docs: `docs/PORTRAIT.md`
+- Soak / PASS: **not** claimed
+
+## 0.2.3
+
+- Critical quality hardeners (single verdict authority, pack integrity, real adapters):
+  - `judge.py` > wraps `oracle` only (no dual brain)
+  - `verify_pack` recomputes **cell_chain tip** + receipt fingerprints; detects tamper
+  - `CommandTarget` subprocess adapter + `command_targets` in scenario TOML
+  - `faultline selftest` — effect gate, fixtures, pack tamper, network, MCP shim, CLI adapter
+  - `hash_hotpath`: no silent fallback if native returns garbage
+  - SECURITY.md honest about loopback listeners
+- Examples: `command_target_check.py`, `scenario.command.toml`
+- Soak / PASS: **not** claimed
+
+## 0.2.2
+
+- Shelf-ready DX (litmus-lite / Toxiproxy / registry patterns):
+  - `faultline init` — scenario + optional `.mcp.json` + consumer GHA
+  - `faultline validate [--strict]` — lint scenario without run
+  - `faultline explain` — plain-language en/ru (+ human `report.md`)
+  - `faultline demo` — one-shot matrix + report + seal
+  - `faultline run --scenario` — TOML/JSON (YAML if PyYAML)
+- Examples: `examples/scenario.quick.toml`, `examples/github-action-consumer.yml`
+- Doctor shows copy-paste next steps; MCP tool `faultline_explain`
+- Soak / PASS: **not** claimed
+
+## 0.2.1
+
+- Round-2 peers: ChaosMCP, mcpfault, litmus-lite (+ prior set)
+- **V1 phantom-inject fix:** `FAIL_CLOSED` requires inject **effect** evidence; else `UNVERIFIABLE`
+- Mid-inject probe sample (`probes.inject`) under fault window
+- `canary_token` fault; honest refuses, liar leaks
+- Network toxic modes: `timeout` | `latency` | `reset`; suite `--with-network-toxic`
+- MCP stdio JSON-RPC shim + `faultline mcp-shim-demo`
+- Fault family adapter protocol (`families.py`)
+- Soak / PASS / external audit: **not** claimed
+
+## 0.2.0
+
+- Competitive upgrade (Qwen + DeepSeek + principal): steal peers, keep DUP twist
+- **experiment_id** + **inject_receipt** fingerprint (no phantom chaos)
+- Probe phases: `sot` > `inject` > `eot` > `settle`
+- Independent **oracle** (DECLARED vs OBSERVED) — fixture never emits verdict
+- Untested-dimension ledger (`network_toxic` until exercised)
+- Local **network toxic** loopback proxy (`faultline network-toxic`)
+- Pack schema **v2** + hash hotpath (`python_hashlib` / optional `faultline_native` Rust)
+- Optional Rust crate: `native/faultline_native` (maturin; not required for CI)
+- Soak / external audit / PASS: **not** claimed
 
 ## 0.1.0
 
 - Initial mega: honesty fault catalog (8 injectors + baseline)
-- Reference targets: `honest_seal` (fail-closed) / `silent_green` (liar)
-- Suite runner → certification matrix + summary
-- Pack seal/verify (`faultline.pack.v1`) with cell hash-chain
-- CLI: `doctor` / `faults` / `targets` / `run` / `verify` / `matrix`
-- MCP stdio: `dup-faultline-mcp` (5 tools)
+- Reference targets: `honest_seal` / `silent_green`
+- Suite runner > certification matrix + summary
+- Pack seal/verify + cell hash-chain
+- CLI + MCP stdio
 - CI: ruff + pytest + suite smoke
-- Honesty: `ready=false`; never PASS; exit 1 on SILENT_GREEN
-- Soak / external audit: **not** claimed

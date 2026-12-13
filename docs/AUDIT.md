@@ -1,0 +1,111 @@
+# Full auditor analysis — Faultline vs peers (from zero)
+
+**Date:** 2026-12-13 · **Product under audit:** dup-faultline 0.2.5→0.2.6  
+**Stance:** fail-closed · never PASS · ready=false · not soak
+
+---
+
+## 0. Method
+
+For every layer: (1) what we have, (2) what top peers do better and *why it works*, (3) our improvement line so they stay behind without copying their face.
+
+Peers in scope: **litmus-lite**, **Toxiproxy**, **ChaosMCP / mcpfault**, **Chaos Mesh / LitmusChaos**, **Belay / Attest / Brydge**.
+
+---
+
+## 1. Product thesis & identity
+
+| | Us | Peer better | Why peer works | Our line (ahead) |
+|---|----|-------------|----------------|------------------|
+| Hero metric | Residual holes / ruptures | litmus: hypotheses held / passed | Binary CI gate humans trust | Keep anti-PASS; add **exit 3 = rupture** (CI-native) without ever saying passed |
+| Face | Honesty Seismograph | litmus offline HTML | Attachable artifact | Phase ribbon + landing proof already unique — stamp **warnings ledger** like their report warnings |
+| Vocabulary | FAIL_CLOSED / SILENT_GREEN | availability / error_rate % | Ops already speak SLOs | Never adopt %; deepen hole-delta compare |
+
+**Micro-finding:** Saying “exit 0 = no silent-green” while peers use exit 3 for hypothesis fail causes CI confusion. Fix: structured exit codes.
+
+---
+
+## 2. Scenario & DX (ease)
+
+| Detail | Us 0.2.5 | Peer | Why better | Our fix |
+|--------|----------|------|------------|---------|
+| Typo keys | Ignored silently | litmus warns; `-strict` errors | `dealy` injecting nothing is classic false green | Strict **unknown-key** lint + closest-name hint |
+| JUnit on run | Only via portrait | `run -junit` first-class | Native CI test tab | `run --junit PATH` |
+| Init | Good (MCP+GHA) | litmus init+hub | Templates discoverable | catalog already; expose in doctor |
+| Validate | targets/faults | + safety + unused keys | Prevents no-op chaos | Expand validate |
+| Exit codes | 0/1 only | 0/1/2/3 | Distinguishes usage vs fail vs cannot-run | Adopt **0/1/2/3** honesty mapping |
+
+---
+
+## 3. Core honesty engine
+
+| Detail | Us | Peer | Why better | Our fix |
+|--------|----|------|------------|---------|
+| Effect gate | ✅ UNVERIFIABLE | ChaosMCP INCONCLUSIVE | Missing evidence ≠ pass | Keep; surface as **landing** on every cell |
+| Dual judge | Unified in 0.2.3 | n/a | — | Monitor drift tests |
+| Stale/schema | ✅ faults | mcpfault bench rates | Quantifies silent fail | Keep in matrix; no % badge |
+| Env inject parallel | `--jobs` process pool | often serial | Isolation | Keep; document Windows spawn |
+
+**Micro-finding:** `inject_effect_observed` exists but matrix.md / default JSON glance misses “did fault land?”. Add `landing: true/false/na` per cell.
+
+---
+
+## 4. Integrity & pack
+
+| Detail | Us | Peer | Gap | Our fix |
+|--------|----|------|-----|---------|
+| Suite hash + chain + receipts | ✅ 0.2.3 | litmus report unsigned | We ahead on tamper | Keep |
+| Author identity | Explicitly not | rarely signed | — | Refuse theatre |
+| hash_hotpath vs pack receipt recompute | hashlib in verify | — | Micro inconsistency | Use hash_hotpath for receipt recompute |
+
+---
+
+## 5. Network / MCP
+
+| Detail | Us | Peer | Why better | Our fix |
+|--------|----|------|------------|---------|
+| Toxics | timeout/latency/reset | Toxiproxy full set | Bandwidth/slicer | P1 later; fix **latency probe honesty note** |
+| MCP shim | demo drop/delay/corrupt | ChaosMCP live proxy | Real agent path | P1 live wrapper; MCP tool parity now |
+| Four facts | stub | ChaosMCP core | Ground truth | Surface in diagnose landing |
+
+---
+
+## 6. Catalog / discoverability
+
+| Detail | Us | Peer | Our edge |
+|--------|----|------|----------|
+| Hub | honesty traps | litmus infra kinds | Already unique |
+| Self-audit | selftest invariants | — | **`faultline audit`** maps catalog→evidence on disk |
+
+---
+
+## 7. Ranked improvement line (0.2.6 P0)
+
+1. Exit code contract 0/1/2/3 (rupture=3)
+2. Scenario strict unknown keys + suggestions
+3. Suite `warnings[]` + cell `landing`
+4. `run --junit`
+5. `faultline audit` (catalog × implementation evidence)
+6. MCP tools: catalog, diagnose, compare, audit
+7. Pack receipt recompute via hash_hotpath
+8. Docs: this AUDIT.md + exit codes in HONESTY.md
+
+P1 progress in 0.2.7: bandwidth toxic, seed-stable receipts, honesty hypotheses, MCP `pipe_lines`, py.typed packaged.  
+Still open: full live MCP subprocess wrapper between client↔server.
+
+---
+
+## 8. Refuse (stay behind them on purpose)
+
+- Resilience % / passed HTML chrome  
+- Mandatory K8s control plane  
+- Green CRD as truth  
+- Claiming soak/PASS from selftest or audit  
+
+---
+
+## 9. Verdict of this audit
+
+Faultline already leads on **honesty epistemology** (effect gate, seismograph, hole-delta).  
+Peers still lead on **CI ergonomics minutiae** (exit 3, strict typos, run-level junit, warning ledger).  
+0.2.6 closes those minutiae **without** adopting their passed-face — so they stay behind on the axis that matters for DUP.

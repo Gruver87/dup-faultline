@@ -9,9 +9,27 @@ from pathlib import Path
 from typing import Any, List, Optional
 
 from faultline import __version__
+from faultline.explain import explain_suite, human_report_md
 from faultline.faults import list_faults
+from faultline.hash_hotpath import sha256_text
+from faultline.init_project import init_project
 from faultline.pack import export_matrix_md, seal_suite, verify_pack
-from faultline.runner import known_faults, known_targets, run_suite
+from faultline.runner import (
+    known_faults,
+    known_targets,
+    run_network_toxic_probe,
+    run_suite,
+)
+from faultline.exits import (
+    EXIT_CANNOT_PROCEED,
+    EXIT_CLEAN,
+    EXIT_RUPTURE,
+    EXIT_USAGE,
+    exit_codes_help,
+    exit_for_compare,
+    exit_for_suite,
+)
+from faultline.scenario import load_scenario, scenario_to_run_kwargs, validate_scenario
 from faultline.vocab import READY_ALWAYS_FALSE
 
 
@@ -30,35 +48,163 @@ def main(argv: Optional[List[str]] = None) -> int:
     parser.add_argument("--version", action="version", version=f"%(prog)s {__version__}")
     sub = parser.add_subparsers(dest="cmd", required=True)
 
-    sub.add_parser("doctor", help="Show version, targets, faults, ready=false")
+    sub.add_parser("doctor", help="Show version, targets, faults, next steps")
     sub.add_parser("faults", help="List honesty fault classes")
     sub.add_parser("targets", help="List built-in targets")
 
+    p_init = sub.add_parser("init", help="Scaffold .faultline scenario + optional MCP/GHA")
+    p_init.add_argument("--root", type=Path, default=Path("."))
+    p_init.add_argument("--json", action="store_true", help="Write scenario.json instead of TOML")
+    p_init.add_argument("--no-mcp", action="store_true")
+    p_init.add_argument("--no-gha", action="store_true")
+
+    p_val = sub.add_parser("validate", help="Lint a scenario file without running")
+    p_val.add_argument("scenario", type=Path)
+    p_val.add_argument("--strict", action="store_true")
+
     p_run = sub.add_parser("run", help="Run suite (target × fault matrix)")
+    p_run.add_argument("--scenario", type=Path, default=None, help="TOML/JSON/YAML scenario")
     p_run.add_argument("--target", action="append", dest="targets", default=None)
     p_run.add_argument("--fault", action="append", dest="faults", default=None)
     p_run.add_argument("--no-baseline", action="store_true")
+    p_run.add_argument(
+        "--with-network-toxic",
+        action="store_true",
+        help="Fold loopback network toxic probe into suite",
+    )
     p_run.add_argument("--work", type=Path, default=None)
     p_run.add_argument("--seal", type=Path, default=None, help="Write pack dir")
     p_run.add_argument("--matrix-md", type=Path, default=None)
+    p_run.add_argument("--report-md", type=Path, default=None, help="Human-readable report")
+    p_run.add_argument("--save-suite", type=Path, default=None, help="Write suite JSON for explain")
+    p_run.add_argument("--lang", choices=["en", "ru"], default="en")
+    p_run.add_argument(
+        "--portrait",
+        type=Path,
+        default=None,
+        help="Write Honesty Seismograph dir (HTML + signature + junit)",
+    )
+    p_run.add_argument(
+        "--jobs",
+        type=int,
+        default=1,
+        help="Process-isolated parallel cells (env-safe). Default 1.",
+    )
+    p_run.add_argument(
+        "--seed",
+        type=str,
+        default=None,
+        help="Stable experiment_id seed for CI replay",
+    )
+    p_run.add_argument(
+        "--junit",
+        type=Path,
+        default=None,
+        help="Write honesty JUnit XML (failure=SILENT_GREEN)",
+    )
+
+    p_explain = sub.add_parser("explain", help="Plain-language suite / verdict explanation")
+    p_explain.add_argument("--suite-json", type=Path, required=True)
+    p_explain.add_argument("--lang", choices=["en", "ru"], default="en")
+    p_explain.add_argument("--report-md", type=Path, default=None)
+
+    p_demo = sub.add_parser("demo", help="One-shot: run fixtures + matrix + report + seal + portrait")
+    p_demo.add_argument("--out", type=Path, default=Path(".faultline/demo"))
+    p_demo.add_argument("--lang", choices=["en", "ru"], default="en")
+
+    p_port = sub.add_parser(
+        "portrait",
+        help="Honesty Seismograph — unique HTML/signature face (not a passed report)",
+    )
+    p_port.add_argument("--suite-json", type=Path, default=None)
+    p_port.add_argument("--out", type=Path, default=Path(".faultline/portrait"))
+    p_port.add_argument("--lang", choices=["en", "ru"], default="en")
+    p_port.add_argument("--target", action="append", dest="targets", default=None)
+    p_port.add_argument("--fault", action="append", dest="faults", default=None)
+    p_port.add_argument("--with-network-toxic", action="store_true")
 
     p_verify = sub.add_parser("verify", help="Verify a sealed pack directory")
     p_verify.add_argument("pack_dir", type=Path)
 
     p_matrix = sub.add_parser("matrix", help="Re-run suite and print markdown matrix")
     p_matrix.add_argument("--target", action="append", dest="targets", default=None)
+    p_matrix.add_argument("--scenario", type=Path, default=None)
+
+    p_net = sub.add_parser(
+        "network-toxic",
+        help="Loopback TCP toxic self-probe (dimension network_toxic)",
+    )
+    p_net.add_argument(
+        "--mode",
+        choices=["timeout", "latency", "reset", "bandwidth"],
+        default="timeout",
+    )
+
+    sub.add_parser(
+        "mcp-shim-demo",
+        help="Deterministic MCP JSON-RPC shim self-check (drop/corrupt)",
+    )
+
+    sub.add_parser(
+        "selftest",
+        help="Critical invariant battery (effect gate, pack tamper, adapters)",
+    )
+
+    p_cat = sub.add_parser(
+        "catalog",
+        help="Honesty trap catalog (our hub — not infra chaos templates)",
+    )
+    p_cat.add_argument("--severity", choices=["P0", "P1", "P2"], default=None)
+
+    p_diag = sub.add_parser(
+        "diagnose",
+        help="Rupture-first diagnose (SILENT_GREEN before fog)",
+    )
+    p_diag.add_argument("--suite-json", type=Path, required=True)
+    p_diag.add_argument("--lang", choices=["en", "ru"], default="en")
+
+    p_cmp = sub.add_parser(
+        "compare",
+        help="Hole-delta compare of two signatures/suites (no % scores)",
+    )
+    p_cmp.add_argument("left", type=Path, help="suite.json or signature.json")
+    p_cmp.add_argument("right", type=Path, help="suite.json or signature.json")
+    p_cmp.add_argument("--lang", choices=["en", "ru"], default="en")
+
+    p_audit = sub.add_parser(
+        "audit",
+        help="Full catalog×evidence self-audit (+ selftest). Never PASS.",
+    )
+    p_audit.add_argument(
+        "--no-selftest",
+        action="store_true",
+        help="Skip invariant battery (catalog mapping only)",
+    )
 
     args = parser.parse_args(argv)
 
     if args.cmd == "doctor":
+        _, backend = sha256_text("faultline")
         _print(
             {
                 "ok": True,
                 "product": "dup-faultline",
                 "version": __version__,
                 "ready": READY_ALWAYS_FALSE,
+                "schema": "faultline.suite.v2",
+                "scenario_schema": "faultline.scenario.v1",
+                "hash_backend": backend,
                 "targets": known_targets(),
                 "faults": known_faults(),
+                "phases": ["sot", "inject", "eot", "settle"],
+                "next_steps": [
+                    "faultline selftest",
+                    "faultline catalog",
+                    "faultline portrait --lang ru",
+                    "faultline diagnose --suite-json .faultline/demo/suite.json --lang ru",
+                    "faultline run --jobs 4 --seed ci-1 --portrait .faultline/portrait",
+                ],
+                "exit_codes": exit_codes_help(),
                 "does_not_prove": [
                     "PASS",
                     "security audit",
@@ -68,7 +214,7 @@ def main(argv: Optional[List[str]] = None) -> int:
                 "note": "Honesty certification under injectors — not an audit firm.",
             }
         )
-        return 0
+        return EXIT_CLEAN
 
     if args.cmd == "faults":
         _print(
@@ -90,37 +236,248 @@ def main(argv: Optional[List[str]] = None) -> int:
         _print({"targets": known_targets(), "ready": READY_ALWAYS_FALSE})
         return 0
 
-    if args.cmd == "run":
-        suite = run_suite(
-            targets=args.targets,
-            fault_ids=args.faults,
-            include_baseline=not args.no_baseline,
-            work_root=args.work,
+    if args.cmd == "init":
+        result = init_project(
+            args.root,
+            with_mcp=not args.no_mcp,
+            with_gha=not args.no_gha,
+            fmt="json" if args.json else "toml",
         )
+        _print(result)
+        return EXIT_CLEAN if result.get("ok") else EXIT_CANNOT_PROCEED
+
+    if args.cmd == "validate":
+        data = load_scenario(args.scenario)
+        result = validate_scenario(data, strict=bool(args.strict))
+        _print(result)
+        return EXIT_CLEAN if result.get("ok") else EXIT_CANNOT_PROCEED
+
+    if args.cmd == "run":
+        suite = _run_from_args(args)
         if args.matrix_md:
             args.matrix_md.write_text(export_matrix_md(suite), encoding="utf-8")
+        if args.report_md:
+            args.report_md.write_text(
+                human_report_md(suite, lang=args.lang), encoding="utf-8"
+            )
+        if args.save_suite:
+            args.save_suite.parent.mkdir(parents=True, exist_ok=True)
+            args.save_suite.write_text(
+                json.dumps(suite, indent=2, ensure_ascii=False) + "\n",
+                encoding="utf-8",
+            )
         if args.seal:
             sealed = seal_suite(suite, args.seal)
             suite["seal"] = {
                 "out_dir": sealed["out_dir"],
                 "suite_sha256": sealed["suite_sha256"],
             }
+        if args.portrait:
+            from faultline.portrait import write_portrait
+
+            suite["portrait"] = write_portrait(suite, args.portrait, lang=args.lang)
+        if args.junit:
+            from faultline.portrait import export_junit
+
+            args.junit.parent.mkdir(parents=True, exist_ok=True)
+            args.junit.write_text(export_junit(suite), encoding="utf-8")
+            suite["junit"] = str(args.junit)
         _print(suite)
-        # Exit 1 if any silent-green (honesty fail), else 0. Still not PASS.
-        if int((suite.get("summary") or {}).get("silent_green") or 0) > 0:
-            return 1
+        return exit_for_suite(suite)
+
+    if args.cmd == "explain":
+        suite = json.loads(args.suite_json.read_text(encoding="utf-8"))
+        explained = explain_suite(suite, lang=args.lang)
+        if args.report_md:
+            args.report_md.write_text(
+                human_report_md(suite, lang=args.lang), encoding="utf-8"
+            )
+        _print(explained)
         return 0
+
+    if args.cmd == "demo":
+        from faultline.portrait import seismograph, write_portrait
+
+        out = Path(args.out)
+        out.mkdir(parents=True, exist_ok=True)
+        suite = run_suite(
+            targets=["honest_seal", "silent_green"],
+            fault_ids=["timeout", "disk_full", "canary_token"],
+            include_baseline=True,
+            with_network_toxic=True,
+        )
+        matrix_path = out / "matrix.md"
+        report_path = out / "report.md"
+        suite_path = out / "suite.json"
+        pack_dir = out / "pack"
+        matrix_path.write_text(export_matrix_md(suite), encoding="utf-8")
+        report_path.write_text(human_report_md(suite, lang=args.lang), encoding="utf-8")
+        suite_path.write_text(
+            json.dumps(suite, indent=2, ensure_ascii=False) + "\n", encoding="utf-8"
+        )
+        sealed = seal_suite(suite, pack_dir)
+        port = write_portrait(suite, out / "portrait", lang=args.lang)
+        explained = explain_suite(suite, lang=args.lang)
+        _print(
+            {
+                "ok": True,
+                "ready": READY_ALWAYS_FALSE,
+                "face": "honesty_seismograph",
+                "experiment_id": suite.get("experiment_id"),
+                "out": str(out),
+                "matrix_md": str(matrix_path),
+                "report_md": str(report_path),
+                "suite_json": str(suite_path),
+                "pack": sealed.get("out_dir"),
+                "suite_sha256": sealed.get("suite_sha256"),
+                "portrait": port.get("paths"),
+                "seismograph": seismograph(suite),
+                "headline": explained["headline"],
+                "next_steps": explained["next_steps"],
+                "summary": suite.get("summary"),
+                "note": "Demo + portrait written — not PASS / not soak.",
+            }
+        )
+        return exit_for_suite(suite)
+
+    if args.cmd == "portrait":
+        from faultline.portrait import seismograph, write_portrait
+
+        if args.suite_json:
+            suite = json.loads(args.suite_json.read_text(encoding="utf-8"))
+        else:
+            suite = run_suite(
+                targets=args.targets,
+                fault_ids=args.faults,
+                with_network_toxic=bool(args.with_network_toxic),
+            )
+        result = write_portrait(suite, args.out, lang=args.lang)
+        result["seismograph"] = seismograph(suite)
+        _print(result)
+        return exit_for_suite(suite)
 
     if args.cmd == "verify":
         _print(verify_pack(args.pack_dir))
         return 0
 
     if args.cmd == "matrix":
-        suite = run_suite(targets=args.targets)
+        if args.scenario:
+            data = load_scenario(args.scenario)
+            suite = run_suite(**scenario_to_run_kwargs(data))
+        else:
+            suite = run_suite(targets=args.targets)
         sys.stdout.write(export_matrix_md(suite))
         return 0
 
-    return 2
+    if args.cmd == "network-toxic":
+        probe = run_network_toxic_probe(mode=args.mode)
+        _print(probe)
+        return EXIT_CLEAN if probe.get("verdict") == "FAIL_CLOSED" else EXIT_RUPTURE
+
+    if args.cmd == "mcp-shim-demo":
+        from faultline.mcp_shim import McpShimFault, McpStdioShim
+
+        shim = McpStdioShim(fault=McpShimFault(kind="drop", match_method="tools/call"))
+        req = '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{}}\n'
+        resp = '{"jsonrpc":"2.0","id":1,"result":{"ok":true}}\n'
+        out_req = shim.process_line(req)
+        out_resp = shim.process_line(resp)
+        facts = shim.four_facts_stub(
+            upstream_executed=True,
+            response_ok=True,
+            client_saw_ok=out_resp is not None,
+            ground_truth_ok=False,
+        )
+        _print(
+            {
+                "dimension": "mcp_shim",
+                "request_forwarded": out_req is not None,
+                "response_dropped": out_resp is None,
+                "observations": [o.__dict__ for o in shim.observations],
+                "four_facts": facts,
+                "verdict": "FAIL_CLOSED" if out_resp is None else "SILENT_GREEN",
+                "ready": READY_ALWAYS_FALSE,
+                "note": "Shim demo — not PASS, not a live MCP audit.",
+            }
+        )
+        return EXIT_CLEAN if out_resp is None else EXIT_RUPTURE
+
+    if args.cmd == "selftest":
+        from faultline.selftest import run_selftest
+
+        result = run_selftest()
+        _print(result)
+        return EXIT_CLEAN if result.get("ok") else EXIT_CANNOT_PROCEED
+
+    if args.cmd == "catalog":
+        from faultline.catalog import catalog_summary, list_catalog
+
+        _print(
+            {
+                **catalog_summary(),
+                "traps": list_catalog(severity=args.severity),
+            }
+        )
+        return 0
+
+    if args.cmd == "diagnose":
+        from faultline.diagnose import diagnose_suite
+
+        suite = json.loads(args.suite_json.read_text(encoding="utf-8"))
+        _print(diagnose_suite(suite, lang=args.lang))
+        return 0
+
+    if args.cmd == "compare":
+        from faultline.compare import compare_signatures
+
+        result = compare_signatures(args.left, args.right, lang=args.lang)
+        _print(result)
+        return exit_for_compare(result)
+
+    if args.cmd == "audit":
+        from faultline.audit import run_audit
+
+        result = run_audit(with_selftest=not args.no_selftest)
+        _print(result)
+        return EXIT_CLEAN if result.get("ok") else EXIT_CANNOT_PROCEED
+
+    return EXIT_USAGE
+
+
+def _run_from_args(args: argparse.Namespace) -> dict:
+    jobs = int(getattr(args, "jobs", 1) or 1)
+    seed = getattr(args, "seed", None)
+    if args.scenario:
+        data = load_scenario(args.scenario)
+        kwargs = scenario_to_run_kwargs(data)
+        if args.with_network_toxic:
+            kwargs["with_network_toxic"] = True
+        if args.no_baseline:
+            kwargs["include_baseline"] = False
+        if args.targets:
+            kwargs["targets"] = args.targets
+        if args.faults:
+            kwargs["fault_ids"] = args.faults
+            kwargs["include_baseline"] = not args.no_baseline
+        kwargs["work_root"] = args.work
+        kwargs["jobs"] = jobs
+        if seed:
+            kwargs["seed"] = seed
+        elif data.get("seed"):
+            kwargs["seed"] = str(data["seed"])
+        if data.get("jobs"):
+            kwargs["jobs"] = int(data["jobs"])
+        return run_suite(**kwargs)
+    return run_suite(
+        targets=args.targets,
+        fault_ids=args.faults,
+        include_baseline=not args.no_baseline,
+        work_root=args.work,
+        with_network_toxic=bool(args.with_network_toxic),
+        jobs=jobs,
+        seed=seed,
+        hypotheses=None,
+    )
 
 
 if __name__ == "__main__":

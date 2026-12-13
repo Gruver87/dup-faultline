@@ -1,0 +1,32 @@
+# Copy to your repo as .github/workflows/faultline.yml
+# (or run: faultline init)
+name: faultline-honesty
+on:
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  honesty:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install Faultline
+        run: pip install dup-faultline
+      - name: Validate + run
+        run: |
+          faultline validate --strict .faultline/scenario.toml
+          set +e
+          faultline run --scenario .faultline/scenario.toml --matrix-md faultline-matrix.md --report-md faultline-report.md
+          code=$?
+          set -e
+          exit $code
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: faultline-artifacts
+          path: |
+            faultline-matrix.md
+            faultline-report.md

@@ -2,11 +2,16 @@
 
 | Signal | Means |
 |--------|--------|
-| `FAIL_CLOSED` | Under fault, target refused / holes / ready=false |
-| `SILENT_GREEN` | Under fault, target still painted ok/PASS/ready |
-| `ok=true` on verify | Suite digests matched |
+| `FAIL_CLOSED` | Under fault, refused + **inject effect** evidence + ready=false |
+| `SILENT_GREEN` | Under fault, still painted ok/PASS/ready |
+| `UNVERIFIABLE` | Inject delivered but no effect evidence (no phantom FAIL_CLOSED) |
+| `ok=true` on verify | Suite digest + cell-chain tip + receipt fingerprints matched |
 | `ready` | Always `false` in machine output |
-| Exit code 1 from `faultline run` | ≥1 SILENT_GREEN cell |
+| Exit `0` | No SILENT_GREEN this run — **still not PASS** |
+| Exit `1` | Could not proceed (validate / selftest / audit fail) |
+| Exit `2` | Usage / refused input |
+| Exit `3` | Honesty **rupture**: ≥1 SILENT_GREEN (CI gate) |
+| `faultline selftest` / `audit` exit 0 | Invariants / catalog evidence held — still not PASS |
 
 ## Does not prove
 

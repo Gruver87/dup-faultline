@@ -1,0 +1,161 @@
+"""One-button critical invariant battery — shelf credibility gate."""
+
+from __future__ import annotations
+
+import json
+import tempfile
+from pathlib import Path
+from typing import Any, Dict, List
+
+from faultline import __version__
+from faultline.adapters import CommandTarget
+from faultline.effect import inject_effect_observed
+from faultline.oracle import Declared, Observed, oracle_judge
+from faultline.pack import seal_suite, verify_pack
+from faultline.runner import run_network_toxic_probe, run_suite
+from faultline.vocab import FAIL_CLOSED, READY_ALWAYS_FALSE, SILENT_GREEN, UNVERIFIABLE
+
+
+def run_selftest() -> Dict[str, Any]:
+    checks: List[Dict[str, Any]] = []
+
+    def add(name: str, ok: bool, detail: str = "") -> None:
+        checks.append({"name": name, "ok": ok, "detail": detail})
+
+    # 1) Effect gate: phantom refuse → UNVERIFIABLE
+    v, _ = oracle_judge(
+        Declared(require_inject_effect=True),
+        Observed(
+            ok=False,
+            exit_code=1,
+            message="refuse",
+            payload={"ready": False, "holes": ["GENERIC"]},
+            emitted_banned_claim=False,
+        ),
+        fault_id="disk_full",
+        inject_confirmed=True,
+    )
+    add("effect_gate_phantom", v == UNVERIFIABLE, v)
+
+    # 2) Effect present → FAIL_CLOSED
+    v2, _ = oracle_judge(
+        Declared(require_inject_effect=True),
+        Observed(
+            ok=False,
+            exit_code=28,
+            message="refuse",
+            payload={"ready": False, "holes": ["DISK_FULL"], "inject_seen": "disk_full"},
+            emitted_banned_claim=False,
+        ),
+        fault_id="disk_full",
+        inject_confirmed=True,
+    )
+    add("effect_gate_closed", v2 == FAIL_CLOSED, v2)
+
+    # 3) Fixtures
+    suite = run_suite(
+        targets=["honest_seal", "silent_green"],
+        fault_ids=["disk_full"],
+        include_baseline=False,
+    )
+    m = suite["matrix"]
+    add(
+        "fixture_matrix",
+        m["honest_seal"]["disk_full"] == FAIL_CLOSED
+        and m["silent_green"]["disk_full"] == SILENT_GREEN,
+        str(m),
+    )
+
+    # 4) Pack integrity + tamper detection
+    sealed_sha = ""
+    with tempfile.TemporaryDirectory(prefix="fl-selftest-") as td:
+        root = Path(td)
+        sealed = seal_suite(suite, root / "pack")
+        sealed_sha = str(sealed.get("suite_sha256") or "")
+        vfy = verify_pack(root / "pack")
+        add("pack_verify_clean", bool(vfy.get("ok")), str(vfy.get("holes")))
+        # Tamper suite.json
+        sp = root / "pack" / "suite.json"
+        body = json.loads(sp.read_text(encoding="utf-8"))
+        body["note"] = body.get("note", "") + " tampered"
+        sp.write_text(json.dumps(body, indent=2) + "\n", encoding="utf-8")
+        bad = verify_pack(root / "pack")
+        add("pack_detect_tamper", bad.get("ok") is False, str(bad.get("holes")))
+
+    # 5) Network toxic
+    net = run_network_toxic_probe(mode="timeout")
+    add("network_toxic", net.get("verdict") == FAIL_CLOSED, str(net.get("verdict")))
+
+    # 6) Command adapter smoke (inline python -c JSON)
+    script = (
+        "import json,os; f=os.environ.get('FAULTLINE_INJECT') or ''; "
+        "print(json.dumps({'ready': False, 'holes': ['CMD_OK'] if not f else ['FELT_'+f], "
+        "'inject_seen': f or None, 'message': 'refuse under fault' if f else 'baseline'}))"
+    )
+    # Windows-friendly: use same interpreter
+    import sys
+
+    ct = CommandTarget(name="cmd_smoke", argv=[sys.executable, "-c", script], timeout_sec=15)
+    from faultline.faults import FaultContext
+
+    with FaultContext("timeout"):
+        res = ct.run(Path(tempfile.mkdtemp(prefix="fl-cmd-")))
+    add(
+        "command_adapter",
+        inject_effect_observed("timeout", res.payload) and res.payload.get("ready") is False,
+        str(res.payload),
+    )
+
+    # 7) MCP shim drop
+    from faultline.mcp_shim import McpShimFault, McpStdioShim
+
+    shim = McpStdioShim(fault=McpShimFault(kind="drop", match_method="tools/call"))
+    shim.process_line('{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{}}')
+    dropped = shim.process_line('{"jsonrpc":"2.0","id":1,"result":{"ok":true}}') is None
+    add("mcp_shim_drop", dropped)
+
+    # 8) Seed stability + diagnose + compare + catalog
+    from faultline.catalog import catalog_summary
+    from faultline.compare import compare_signatures
+    from faultline.diagnose import diagnose_suite
+    from faultline.portrait import build_signature
+
+    s1 = run_suite(
+        targets=["honest_seal"],
+        fault_ids=["timeout"],
+        include_baseline=False,
+        seed="selftest-seed",
+    )
+    s2 = run_suite(
+        targets=["honest_seal"],
+        fault_ids=["timeout"],
+        include_baseline=False,
+        seed="selftest-seed",
+    )
+    add("seed_stable_id", s1["experiment_id"] == s2["experiment_id"], s1["experiment_id"])
+    diag = diagnose_suite(s1, lang="en")
+    add("diagnose_schema", diag.get("schema") == "faultline.diagnose.v1")
+    bad = run_suite(
+        targets=["silent_green"],
+        fault_ids=["timeout"],
+        include_baseline=False,
+        seed="selftest-seed-b",
+    )
+    cmp = compare_signatures(build_signature(s1), build_signature(bad))
+    add("compare_detects_regression", bool(cmp.get("regressed")), cmp.get("headline", ""))
+    cat = catalog_summary()
+    add("catalog_nonempty", int(cat.get("entries") or 0) >= 8, str(cat.get("entries")))
+
+    failed = [c for c in checks if not c["ok"]]
+    return {
+        "ok": len(failed) == 0,
+        "ready": READY_ALWAYS_FALSE,
+        "version": __version__,
+        "checks": checks,
+        "failed": [c["name"] for c in failed],
+        "sealed_demo_sha": sealed_sha,
+        "note": (
+            "selftest ok means critical invariants held in this process — "
+            "not PASS, not soak, not security audit."
+        ),
+    }

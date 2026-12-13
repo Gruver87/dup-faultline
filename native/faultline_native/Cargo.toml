@@ -1,0 +1,15 @@
+[package]
+name = "faultline_native"
+version = "0.2.0"
+edition = "2021"
+description = "DUP Faultline optional hash hotpath (PyO3)"
+license = "MIT"
+
+[lib]
+name = "faultline_native"
+crate-type = ["cdylib"]
+
+[dependencies]
+pyo3 = { version = "0.22", features = ["extension-module"] }
+sha2 = "0.10"
+hex = "0.4"

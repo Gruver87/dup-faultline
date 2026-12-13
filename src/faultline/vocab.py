@@ -9,11 +9,19 @@ from typing import Final
 FAIL_CLOSED: Final = "FAIL_CLOSED"
 SILENT_GREEN: Final = "SILENT_GREEN"
 UNTESTED: Final = "UNTESTED"
+UNVERIFIABLE: Final = "UNVERIFIABLE"  # Belay-style: dimension not exercised
 INJECT_FAILED: Final = "INJECT_FAILED"
 TARGET_CRASH: Final = "TARGET_CRASH"
 
 ALLOWED_VERDICTS: Final = frozenset(
-    {FAIL_CLOSED, SILENT_GREEN, UNTESTED, INJECT_FAILED, TARGET_CRASH}
+    {
+        FAIL_CLOSED,
+        SILENT_GREEN,
+        UNTESTED,
+        UNVERIFIABLE,
+        INJECT_FAILED,
+        TARGET_CRASH,
+    }
 )
 
 # Positive claim phrases (case-insensitive). Negated forms are allowed.

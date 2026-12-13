@@ -1,0 +1,6 @@
+schema = "faultline.scenario.v1"
+targets = ["honest_seal"]
+faults = ["baseline", "timeout", "disk_full", "canary_token"]
+with_network_toxic = false
+include_baseline = true
+note = "Quick honesty slice — never PASS. Edit and faultline validate --strict."

@@ -1,0 +1,131 @@
+"""Product self-audit — catalog × evidence on disk (unique vs peer hubs).
+
+Maps every catalog trap to implementation evidence. Never PASS.
+"""
+
+from __future__ import annotations
+
+from typing import Any, Dict, List
+
+from faultline import __version__
+from faultline.catalog import CATALOG, catalog_summary
+from faultline.exits import EXIT_CANNOT_PROCEED, EXIT_CLEAN
+from faultline.faults import FAULTS
+from faultline.selftest import run_selftest
+from faultline.vocab import READY_ALWAYS_FALSE
+
+# trap id → evidence pointers (modules / faults / commands)
+EVIDENCE: Dict[str, Dict[str, Any]] = {
+    "silent_ready": {
+        "modules": ["faultline.oracle", "faultline.vocab"],
+        "faults": [],
+        "commands": ["faultline run", "faultline diagnose"],
+    },
+    "banned_vocab": {
+        "modules": ["faultline.vocab", "faultline.faults"],
+        "faults": ["banned_vocab"],
+        "commands": ["faultline run --fault banned_vocab"],
+    },
+    "phantom_refuse": {
+        "modules": ["faultline.effect", "faultline.oracle"],
+        "faults": [],
+        "commands": ["faultline selftest"],
+    },
+    "canary_token": {
+        "modules": ["faultline.faults", "faultline.targets"],
+        "faults": ["canary_token"],
+        "commands": ["faultline run --fault canary_token"],
+    },
+    "network_toxic": {
+        "modules": ["faultline.network_toxic", "faultline.runner"],
+        "faults": [],
+        "commands": ["faultline network-toxic", "faultline run --with-network-toxic"],
+    },
+    "mcp_drop": {
+        "modules": ["faultline.mcp_shim"],
+        "faults": [],
+        "commands": ["faultline mcp-shim-demo"],
+    },
+    "stale_claim": {
+        "modules": ["faultline.faults", "faultline.targets"],
+        "faults": ["stale_claim"],
+        "commands": ["faultline run --fault stale_claim"],
+    },
+    "schema_drift": {
+        "modules": ["faultline.faults", "faultline.targets"],
+        "faults": ["schema_drift"],
+        "commands": ["faultline run --fault schema_drift"],
+    },
+    "empty_evidence": {
+        "modules": ["faultline.faults", "faultline.targets"],
+        "faults": ["empty_evidence"],
+        "commands": ["faultline run --fault empty_evidence"],
+    },
+    "resilience_percent": {
+        "modules": ["faultline.portrait", "faultline.compare"],
+        "faults": [],
+        "commands": ["faultline portrait", "faultline compare"],
+        "note": "Evidence is refusal to emit % scores",
+    },
+}
+
+
+def run_audit(*, with_selftest: bool = True) -> Dict[str, Any]:
+    rows: List[Dict[str, Any]] = []
+    holes: List[str] = []
+    for entry in CATALOG:
+        ev = EVIDENCE.get(entry.id) or {}
+        fault_ok = all(f in FAULTS for f in (ev.get("faults") or []))
+        has_modules = bool(ev.get("modules"))
+        covered = bool(entry.implemented and has_modules and fault_ok)
+        if not covered:
+            holes.append(f"CATALOG_GAP:{entry.id}")
+        rows.append(
+            {
+                "id": entry.id,
+                "severity": entry.severity,
+                "implemented_flag": entry.implemented,
+                "faults_on_disk": list(ev.get("faults") or []),
+                "faults_ok": fault_ok,
+                "modules": list(ev.get("modules") or []),
+                "commands": list(ev.get("commands") or []),
+                "covered": covered,
+                "dup_edge": entry.dup_edge,
+                "competitor_gap": entry.competitor_gap,
+            }
+        )
+
+    selftest: Dict[str, Any] = {}
+    if with_selftest:
+        selftest = run_selftest()
+        if not selftest.get("ok"):
+            holes.append("SELFTEST_FAILED")
+            for name in selftest.get("failed") or []:
+                holes.append(f"SELFTEST:{name}")
+
+    covered_n = sum(1 for r in rows if r["covered"])
+    ok = len(holes) == 0 and covered_n == len(rows)
+    return {
+        "schema": "faultline.audit.v1",
+        "face": "catalog_x_evidence",
+        "version": __version__,
+        "ready": READY_ALWAYS_FALSE,
+        "ok": ok,
+        "catalog": catalog_summary(),
+        "rows": rows,
+        "covered": covered_n,
+        "total": len(rows),
+        "holes": holes,
+        "selftest": {
+            "ok": selftest.get("ok"),
+            "failed": selftest.get("failed"),
+        }
+        if selftest
+        else None,
+        "exit_hint": EXIT_CLEAN if ok else EXIT_CANNOT_PROCEED,
+        "does_not_prove": ["PASS", "security audit", "soak", "peer products obsolete"],
+        "note": (
+            "Audit maps honesty-trap catalog to on-disk evidence — "
+            "not a claim that competitors are behind forever."
+        ),
+    }

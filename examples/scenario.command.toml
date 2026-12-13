@@ -1,0 +1,11 @@
+schema = "faultline.scenario.v1"
+targets = ["cmd_example"]
+faults = ["baseline", "timeout", "disk_full"]
+include_baseline = true
+with_network_toxic = false
+note = "Real CLI adapter example — never PASS."
+
+[[command_targets]]
+name = "cmd_example"
+argv = ["python", "examples/command_target_check.py"]
+timeout_sec = 30

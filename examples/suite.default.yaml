@@ -1,6 +1,8 @@
-# Example suite declaration (documentation). CLI uses built-in grid.
-# faultline run --target honest_seal --target silent_green
-schema: faultline.suite_decl.v1
+# Prefer examples/scenario.quick.toml (zero-dep) or faultline init.
+# YAML needs: pip install pyyaml
+#   faultline validate --strict examples/suite.default.yaml
+#   faultline run --scenario examples/suite.default.yaml
+schema: faultline.scenario.v1
 targets:
   - honest_seal
   - silent_green
@@ -14,4 +16,7 @@ faults:
   - mid_op_kill
   - empty_evidence
   - banned_vocab
-note: Declarative example only — runner currently takes CLI flags.
+  - canary_token
+with_network_toxic: false
+include_baseline: true
+note: Never PASS. Prefer .toml if you want zero extra deps.

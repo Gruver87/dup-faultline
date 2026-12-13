@@ -9,7 +9,12 @@ from typing import Any, Dict, Optional
 
 from faultline import __version__
 from faultline.pack import export_matrix_md, seal_suite, verify_pack
-from faultline.runner import known_faults, known_targets, run_suite
+from faultline.runner import (
+    known_faults,
+    known_targets,
+    run_network_toxic_probe,
+    run_suite,
+)
 from faultline.vocab import READY_ALWAYS_FALSE
 
 TOOLS = [
@@ -74,6 +79,61 @@ TOOLS = [
             "additionalProperties": False,
         },
     },
+    {
+        "name": "faultline_network_toxic",
+        "description": (
+            "Loopback TCP toxic self-probe (dimension network_toxic). "
+            "Exercises local proxy timeout. Never PASS."
+        ),
+        "inputSchema": {"type": "object", "properties": {}, "additionalProperties": False},
+    },
+    {
+        "name": "faultline_explain",
+        "description": (
+            "Run a small suite and return plain-language explanation (en/ru). Never PASS."
+        ),
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "lang": {"type": "string", "enum": ["en", "ru"]},
+                "targets": {"type": "array", "items": {"type": "string"}},
+            },
+            "additionalProperties": False,
+        },
+    },
+    {
+        "name": "faultline_portrait",
+        "description": (
+            "Honesty Seismograph: ASCII + signature of residual holes. "
+            "Not a passed report. Never PASS."
+        ),
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "lang": {"type": "string", "enum": ["en", "ru"]},
+                "targets": {"type": "array", "items": {"type": "string"}},
+            },
+            "additionalProperties": False,
+        },
+    },
+    {
+        "name": "faultline_catalog",
+        "description": "Honesty trap catalog (severity-ranked). Never PASS.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {"severity": {"type": "string", "enum": ["P0", "P1", "P2"]}},
+            "additionalProperties": False,
+        },
+    },
+    {
+        "name": "faultline_audit",
+        "description": "Catalog×evidence self-audit (+ selftest). ok≠PASS.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {"no_selftest": {"type": "boolean"}},
+            "additionalProperties": False,
+        },
+    },
 ]
 
 
@@ -127,6 +187,54 @@ def _handle(name: str, args: Dict[str, Any]) -> Dict[str, Any]:
             "content": [{"type": "text", "text": export_matrix_md(suite)}],
             "isError": False,
         }
+    if name == "faultline_network_toxic":
+        return _tool_result(run_network_toxic_probe())
+    if name == "faultline_explain":
+        from faultline.explain import explain_suite, human_report_md
+
+        suite = run_suite(
+            targets=args.get("targets") or ["honest_seal"],
+            fault_ids=["timeout", "disk_full"],
+            include_baseline=True,
+        )
+        lang = str(args.get("lang") or "en")
+        return _tool_result(
+            {
+                "explain": explain_suite(suite, lang=lang),
+                "report_md": human_report_md(suite, lang=lang),
+                "ready": READY_ALWAYS_FALSE,
+            }
+        )
+    if name == "faultline_portrait":
+        from faultline.portrait import build_signature, seismograph
+
+        suite = run_suite(
+            targets=args.get("targets") or ["honest_seal", "silent_green"],
+            fault_ids=["timeout", "disk_full", "canary_token"],
+            include_baseline=True,
+        )
+        return _tool_result(
+            {
+                "face": "honesty_seismograph",
+                "seismograph": seismograph(suite),
+                "signature": build_signature(suite),
+                "ready": READY_ALWAYS_FALSE,
+                "note": "Portrait text — open portrait.html from CLI for full face.",
+            }
+        )
+    if name == "faultline_catalog":
+        from faultline.catalog import catalog_summary, list_catalog
+
+        sev = args.get("severity")
+        return _tool_result(
+            {**catalog_summary(), "traps": list_catalog(severity=sev)}
+        )
+    if name == "faultline_audit":
+        from faultline.audit import run_audit
+
+        return _tool_result(
+            run_audit(with_selftest=not bool(args.get("no_selftest")))
+        )
     return {
         "content": [{"type": "text", "text": f"unknown tool: {name}"}],
         "isError": True,

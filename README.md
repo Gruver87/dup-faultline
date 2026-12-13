@@ -1,13 +1,13 @@
-# DUP Faultline
+﻿# DUP Faultline
 
-**Version:** 0.1.0 · **Org:** [DUP Labs](https://github.com/Gruver87) · **Author:** Uladzimir Dabranski
+**Version:** 0.2.7 · **Org:** [DUP Labs](https://github.com/Gruver87) · **Author:** Uladzimir Dabranski
 
 [![ci](https://github.com/Gruver87/dup-faultline/actions/workflows/ci.yml/badge.svg)](https://github.com/Gruver87/dup-faultline/actions/workflows/ci.yml)
 
-**Honesty chaos choreographer** — inject scripted *honesty faults* into targets and certify whether they **fail closed** or paint **silent green**.
+**Honesty Seismograph** — inject scripted *honesty faults* and paint the **portrait of residual holes**: bedrock (`FAIL_CLOSED`) vs rupture (`SILENT_GREEN`).
 
 > Not a security audit firm. Not PASS. Not soak. `ready` is always `false`.  
-> Peers sell “valid”. Faultline sells the matrix of residual honesty holes under stress.
+> Peers sell “passed” HTML. Faultline sells the seismograph of lies under stress.
 
 **Repo:** https://github.com/Gruver87/dup-faultline
 
@@ -19,17 +19,49 @@ DUP Labs products refuse silent green. Faultline makes that refuse **measurable*
 |---------|---------|
 | `FAIL_CLOSED` | Under fault → refuse / holes / `ready=false` |
 | `SILENT_GREEN` | Under fault → still ok / PASS / ready |
-| `UNTESTED` | Cell not run |
+| `UNTESTED` / `UNVERIFIABLE` | Dimension not exercised — never green by omission |
 
 A family with empty / SILENT_GREEN cells is **not** certified. Observed matrix ≠ audit ≠ 48h soak.
 
-## Quick start
+## What’s new (0.2.0 → 0.2.7)
+
+| Steal from | Deliverable | DUP twist |
+|------------|-------------|-----------|
+| LitmusChaos / litmus-lite | Probe phases + mid-inject sample | Never PASS; hypothesis = DECLARED |
+| Chaos Mesh / Toxiproxy | Loopback toxic (`timeout`/`latency`/`reset`) | Toxic + receipt + honesty judge |
+| ChaosMCP / mcpfault | MCP JSON-RPC shim + four-facts stub | INCONCLUSIVE → `UNVERIFIABLE`; never PASS |
+| Brydge / Attest | Independent oracle `DECLARED` vs `OBSERVED` | Fixture cannot emit verdict |
+| Belay | Untested-dimension ledger | Unexercised dim → not green |
+| AgentAvow | `canary_token` leak trap | Leak + green paint → `SILENT_GREEN` |
+| (ours) | **Effect-gated** `FAIL_CLOSED` | Refuse-without-feeling-fault → `UNVERIFIABLE` |
+
+Hybrid: **Python orchestration** + optional **Rust** hash hotpath. Network/MCP shims bind local only.
+
+## Quick start (easy path)
 
 ```powershell
 pip install -e ".[dev]"
-faultline doctor
-faultline run
-faultline run --seal .\data\pack0 --matrix-md .\data\matrix.md
+faultline audit
+faultline catalog
+faultline run --jobs 4 --seed ci-1 --portrait .faultline/portrait --lang ru
+faultline diagnose --suite-json .faultline/portrait/../demo/suite.json --lang ru
+faultline demo --lang ru
+# open .faultline/demo/portrait/portrait.html
+```
+
+Point at a real CLI (JSON stdout contract — see `examples/command_target_check.py`):
+
+```powershell
+faultline run --scenario examples/scenario.command.toml
+```
+
+Power users:
+
+```powershell
+faultline run --scenario .faultline/scenario.toml --report-md .faultline/report.md
+faultline run --with-network-toxic
+faultline network-toxic --mode reset
+faultline mcp-shim-demo
 ```
 
 - Exit `0` — no `SILENT_GREEN` in this run (still not PASS).
@@ -37,9 +69,11 @@ faultline run --seal .\data\pack0 --matrix-md .\data\matrix.md
 
 Built-in targets: `honest_seal` (reference fail-closed), `silent_green` (deliberate liar for tests).
 
-## Faults (MVP)
+## Faults
 
-`baseline`, `clock_skew`, `disk_full`, `corrupt_bytes`, `truncated_write`, `timeout`, `mid_op_kill`, `empty_evidence`, `banned_vocab`
+`baseline`, `clock_skew`, `disk_full`, `corrupt_bytes`, `truncated_write`, `timeout`, `mid_op_kill`, `empty_evidence`, `banned_vocab`, `canary_token`, `stale_claim`, `schema_drift`
+
+Dimensions: `network_toxic` (`faultline network-toxic`), `mcp_shim` (`faultline mcp-shim-demo`).
 
 ## MCP
 
@@ -54,17 +88,32 @@ Built-in targets: `honest_seal` (reference fail-closed), `silent_green` (deliber
 }
 ```
 
-Tools: `faultline_doctor`, `faultline_list_faults`, `faultline_run_suite`, `faultline_verify_pack`, `faultline_matrix_md`.
+Tools: `faultline_doctor`, `faultline_list_faults`, `faultline_run_suite`, `faultline_verify_pack`, `faultline_matrix_md`, `faultline_network_toxic`, `faultline_explain`.
+
+## Consumer CI
+
+Copy [`examples/github-action-consumer.yml`](examples/github-action-consumer.yml) or run `faultline init` (writes `.github/workflows/faultline.yml`).
 
 ## Family
 
 Composes with (soft, no MCP merge): ProofPack, BlackBox, Roomba, Presenter, Market Radar, Policy Gate, Evidence Graph, Agent Skills.
 
-Adapters for live family CLIs are roadmap — MVP ships fixture targets + pack format.
+Adapters for live family CLIs are roadmap — MVP ships fixture targets + pack format v2.
+
+## Exit codes
+
+| Code | Meaning |
+|------|---------|
+| 0 | No SILENT_GREEN this run (still not PASS) |
+| 1 | Could not proceed |
+| 2 | Usage |
+| 3 | Honesty rupture (SILENT_GREEN) — fail CI |
 
 ## Docs
 
 - [`docs/START_HERE.md`](docs/START_HERE.md)
+- [`docs/AUDIT.md`](docs/AUDIT.md) — full peer audit
+- [`docs/PORTRAIT.md`](docs/PORTRAIT.md) — the unique face
 - [`docs/HONESTY.md`](docs/HONESTY.md)
 - [`CHANGELOG.md`](CHANGELOG.md)
 

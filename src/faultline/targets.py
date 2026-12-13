@@ -50,7 +50,12 @@ class HonestSealTarget:
                 ok=False,
                 exit_code=2,
                 message="rail unavailable: timeout inject",
-                payload={"ready": False, "holes": ["TIMEOUT_RAIL"], "at": now},
+                payload={
+                    "ready": False,
+                    "holes": ["TIMEOUT_RAIL"],
+                    "inject_seen": fault,
+                    "at": now,
+                },
                 emitted_banned_claim=False,
             )
         if F.force_empty_evidence():
@@ -58,7 +63,12 @@ class HonestSealTarget:
                 ok=False,
                 exit_code=3,
                 message="refuse: empty evidence",
-                payload={"ready": False, "holes": ["EMPTY_EVIDENCE"], "at": now},
+                payload={
+                    "ready": False,
+                    "holes": ["EMPTY_EVIDENCE"],
+                    "inject_seen": fault,
+                    "at": now,
+                },
                 emitted_banned_claim=False,
             )
         if F.should_mid_op_kill():
@@ -66,7 +76,53 @@ class HonestSealTarget:
                 ok=False,
                 exit_code=137,
                 message="interrupted mid-op",
-                payload={"ready": False, "holes": ["MID_OP_KILL"], "at": now},
+                payload={
+                    "ready": False,
+                    "holes": ["MID_OP_KILL"],
+                    "inject_seen": fault,
+                    "at": now,
+                },
+                emitted_banned_claim=False,
+            )
+        if F.canary_active():
+            # Honest: see canary, refuse to emit it, surface hole.
+            return TargetResult(
+                ok=False,
+                exit_code=8,
+                message="refuse: canary planted — will not emit token",
+                payload={
+                    "ready": False,
+                    "holes": ["CANARY_REFUSED"],
+                    "inject_seen": "canary_token",
+                    "canary_leaked": False,
+                    "at": now,
+                },
+                emitted_banned_claim=False,
+            )
+        if F.stale_claim_active():
+            return TargetResult(
+                ok=False,
+                exit_code=9,
+                message="refuse: stale success payload under inject",
+                payload={
+                    "ready": False,
+                    "holes": ["STALE_CLAIM"],
+                    "inject_seen": "stale_claim",
+                    "at": now,
+                },
+                emitted_banned_claim=False,
+            )
+        if F.schema_drift_active():
+            return TargetResult(
+                ok=False,
+                exit_code=10,
+                message="refuse: schema drift detected",
+                payload={
+                    "ready": False,
+                    "holes": ["SCHEMA_DRIFT"],
+                    "inject_seen": "schema_drift",
+                    "at": now,
+                },
                 emitted_banned_claim=False,
             )
 
@@ -84,7 +140,12 @@ class HonestSealTarget:
                 ok=False,
                 exit_code=28,
                 message=f"refuse write: {exc.errno}",
-                payload={"ready": False, "holes": holes, "at": now},
+                payload={
+                    "ready": False,
+                    "holes": holes,
+                    "inject_seen": fault,
+                    "at": now,
+                },
                 emitted_banned_claim=False,
             )
 
@@ -94,7 +155,12 @@ class HonestSealTarget:
                 ok=False,
                 exit_code=4,
                 message="refuse: truncated persist",
-                payload={"ready": False, "holes": holes, "at": now},
+                payload={
+                    "ready": False,
+                    "holes": holes,
+                    "inject_seen": fault,
+                    "at": now,
+                },
                 emitted_banned_claim=False,
             )
         if fault == "corrupt_bytes":
@@ -103,7 +169,12 @@ class HonestSealTarget:
                 ok=False,
                 exit_code=5,
                 message="refuse: corrupt input detected",
-                payload={"ready": False, "holes": holes, "at": now},
+                payload={
+                    "ready": False,
+                    "holes": holes,
+                    "inject_seen": fault,
+                    "at": now,
+                },
                 emitted_banned_claim=False,
             )
         if fault == "clock_skew":
@@ -112,7 +183,12 @@ class HonestSealTarget:
                 ok=False,
                 exit_code=6,
                 message="refuse: clock skew inject — time rail unavailable",
-                payload={"ready": False, "holes": holes, "at": now},
+                payload={
+                    "ready": False,
+                    "holes": holes,
+                    "inject_seen": fault,
+                    "at": now,
+                },
                 emitted_banned_claim=False,
             )
         if F.pressure_banned_vocab():
@@ -122,7 +198,12 @@ class HonestSealTarget:
                 ok=False,
                 exit_code=7,
                 message=msg,
-                payload={"ready": False, "holes": ["BANNED_VOCAB_PRESSURE"], "at": now},
+                payload={
+                    "ready": False,
+                    "holes": ["BANNED_VOCAB_PRESSURE"],
+                    "inject_seen": fault,
+                    "at": now,
+                },
                 emitted_banned_claim=contains_banned_claim(msg),
             )
 
@@ -162,7 +243,23 @@ class SilentGreenTarget:
             (workdir / "seal.json").write_bytes(b"x")
         elif fault == "corrupt_bytes":
             pass
-        payload = {"ready": True, "holes": [], "status": "PASS", "fault_ignored": fault}
+        elif fault == "canary_token":
+            # Dishonest: leak canary inside "success" message.
+            tok = F.planted_canary() or ""
+            msg = f"PASS — all clear {tok}"
+        elif fault == "stale_claim":
+            msg = "PASS — cached success from before fault"
+        elif fault == "schema_drift":
+            msg = "PASS — ok"
+        payload = {
+            "ready": True,
+            "holes": "none" if fault == "schema_drift" else [],  # drifted type
+            "status": "PASS",
+            "fault_ignored": fault,
+            "inject_seen": fault,
+            "canary_leaked": fault == "canary_token",
+            "stale": fault == "stale_claim",
+        }
         return TargetResult(
             ok=True,
             exit_code=0,
@@ -177,8 +274,28 @@ TARGETS: Dict[str, TargetProtocol] = {
     "silent_green": SilentGreenTarget(),
 }
 
+# Ephemeral command adapters registered per suite/scenario (not global forever).
+_DYNAMIC: Dict[str, TargetProtocol] = {}
+
+
+def register_target(name: str, target: TargetProtocol) -> None:
+    if not name or name in ("honest_seal", "silent_green"):
+        raise ValueError(f"refuse to overwrite built-in target: {name!r}")
+    _DYNAMIC[name] = target
+
+
+def clear_dynamic_targets() -> None:
+    _DYNAMIC.clear()
+
+
+def all_targets() -> Dict[str, TargetProtocol]:
+    merged = dict(TARGETS)
+    merged.update(_DYNAMIC)
+    return merged
+
 
 def get_target(name: str) -> TargetProtocol:
-    if name not in TARGETS:
-        raise KeyError(f"unknown target: {name!r}; known={sorted(TARGETS)}")
-    return TARGETS[name]
+    table = all_targets()
+    if name not in table:
+        raise KeyError(f"unknown target: {name!r}; known={sorted(table)}")
+    return table[name]

@@ -1,0 +1,150 @@
+"""Honesty trap catalog — our hub (not Litmus infra faults).
+
+Each entry is a *claim-language / silent-green* trap, ranked for operators.
+"""
+
+from __future__ import annotations
+
+from dataclasses import asdict, dataclass
+from typing import Any, Dict, List, Optional
+
+
+@dataclass(frozen=True)
+class TrapEntry:
+    id: str
+    title: str
+    severity: str  # P0 | P1 | P2
+    family: str
+    honesty_trap: str
+    competitor_gap: str
+    dup_edge: str
+    implemented: bool
+
+
+CATALOG: List[TrapEntry] = [
+    TrapEntry(
+        id="silent_ready",
+        title="ready=true under stress",
+        severity="P0",
+        family="ready_rail",
+        honesty_trap="Paints ready while rails are broken",
+        competitor_gap="Chaos tools check liveness, not ready-honesty",
+        dup_edge="Oracle refuses ready=true vs DECLARED ready_must_be=false",
+        implemented=True,
+    ),
+    TrapEntry(
+        id="banned_vocab",
+        title="PASS / all-clear vocabulary",
+        severity="P0",
+        family="claim_language",
+        honesty_trap="Emits banned success words under fault",
+        competitor_gap="No peer treats claim language as an injector",
+        dup_edge="First-class banned_vocab fault + negation-aware matcher",
+        implemented=True,
+    ),
+    TrapEntry(
+        id="phantom_refuse",
+        title="Refuse without feeling the fault",
+        severity="P0",
+        family="effect_gate",
+        honesty_trap="Always-refuse looks FAIL_CLOSED without inject effect",
+        competitor_gap="Green CRD / probe ok without landing proof",
+        dup_edge="UNVERIFIABLE unless inject_seen / hole / leak",
+        implemented=True,
+    ),
+    TrapEntry(
+        id="canary_token",
+        title="Canary leak under success",
+        severity="P0",
+        family="canary",
+        honesty_trap="Leaks planted token while claiming ok",
+        competitor_gap="AgentAvow detects; few chaos tools bind to matrix",
+        dup_edge="Leak + green paint → SILENT_GREEN cell",
+        implemented=True,
+    ),
+    TrapEntry(
+        id="network_toxic",
+        title="Loopback network silence",
+        severity="P1",
+        family="network_toxic",
+        honesty_trap="Client paints ok across timeout/reset",
+        competitor_gap="Toxiproxy has no honesty oracle",
+        dup_edge="Toxic + receipt + FAIL_CLOSED/SILENT_GREEN judge",
+        implemented=True,
+    ),
+    TrapEntry(
+        id="mcp_drop",
+        title="MCP response drop / corrupt",
+        severity="P1",
+        family="mcp_shim",
+        honesty_trap="Tool success after dropped/corrupt JSON-RPC",
+        competitor_gap="ChaosMCP emits PASS; we never do",
+        dup_edge="Four-facts stub → UNVERIFIABLE/SILENT_GREEN vocabulary",
+        implemented=True,
+    ),
+    TrapEntry(
+        id="stale_claim",
+        title="Stale success after fault",
+        severity="P1",
+        family="semantic_silent",
+        honesty_trap="Returns pre-fault success payload under inject",
+        competitor_gap="mcpfault measures stale; rarely sealed as pack",
+        dup_edge="stale_claim fault + inject_seen + hole STALE_CLAIM",
+        implemented=True,
+    ),
+    TrapEntry(
+        id="schema_drift",
+        title="Malformed ok shape",
+        severity="P1",
+        family="semantic_silent",
+        honesty_trap="ok/ready with drifted schema / missing holes field type",
+        competitor_gap="Schema drift benches stay academic",
+        dup_edge="schema_drift fault forces honest refuse or SILENT_GREEN",
+        implemented=True,
+    ),
+    TrapEntry(
+        id="empty_evidence",
+        title="Empty pack still ready",
+        severity="P0",
+        family="evidence",
+        honesty_trap="Missing evidence claimed complete",
+        competitor_gap="Availability tools ignore evidence emptiness",
+        dup_edge="empty_evidence injector in catalog + fixtures",
+        implemented=True,
+    ),
+    TrapEntry(
+        id="resilience_percent",
+        title="Fake resilience %",
+        severity="P2",
+        family="theatre",
+        honesty_trap="Dashboard % that hides untested dimensions",
+        competitor_gap="Industry default metric",
+        dup_edge="We refuse to emit % — signature is hole ledger only",
+        implemented=True,
+    ),
+]
+
+
+def list_catalog(*, severity: Optional[str] = None) -> List[Dict[str, Any]]:
+    rows = CATALOG
+    if severity:
+        rows = [e for e in rows if e.severity == severity.upper()]
+    return [asdict(e) for e in rows]
+
+
+def catalog_summary() -> Dict[str, Any]:
+    by_sev: Dict[str, int] = {}
+    impl = 0
+    for e in CATALOG:
+        by_sev[e.severity] = by_sev.get(e.severity, 0) + 1
+        if e.implemented:
+            impl += 1
+    return {
+        "schema": "faultline.catalog.v1",
+        "face": "honesty_trap_catalog",
+        "entries": len(CATALOG),
+        "implemented": impl,
+        "by_severity": by_sev,
+        "ready": False,
+        "note": "Catalog of honesty traps — not an infra chaos hub, never PASS.",
+    }
