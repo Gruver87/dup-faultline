@@ -376,6 +376,29 @@ EVIDENCE: Dict[str, Dict[str, Any]] = {
         "faults": [],
         "commands": ["faultline mcp-proxy-demo --fault second_initialize"],
     },
+    "hang": {
+        "modules": ["faultline.mcp_shim"],
+        "faults": [],
+        "commands": ["faultline mcp-proxy-demo --fault hang"],
+    },
+    "response_after_cancellation": {
+        "modules": ["faultline.mcp_shim"],
+        "faults": [],
+        "commands": ["faultline mcp-proxy-demo --fault response_after_cancellation"],
+    },
+    "disconnect": {
+        "modules": ["faultline.mcp_shim"],
+        "faults": [],
+        "commands": ["faultline mcp-proxy-demo --fault disconnect"],
+    },
+    "session_loss": {
+        "modules": ["faultline.mcp_shim", "faultline.http_mcp"],
+        "faults": [],
+        "commands": [
+            "faultline mcp-proxy-demo --fault session_loss",
+            "faultline http-mcp --fault session_loss",
+        ],
+    },
     "stale_claim": {
         "modules": ["faultline.faults", "faultline.targets"],
         "faults": ["stale_claim"],

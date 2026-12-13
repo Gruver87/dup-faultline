@@ -66,6 +66,10 @@ ALLOWED_INJECT = frozenset(
         "sampling_inject",
         "log_flood",
         "second_initialize",
+        "hang",
+        "response_after_cancellation",
+        "disconnect",
+        "session_loss",
     }
 )
 

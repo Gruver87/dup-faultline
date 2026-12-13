@@ -538,6 +538,49 @@ def run_selftest() -> Dict[str, Any]:
         bool(s2 and "__faultline_second_initialize" in s2),
     )
 
+    # 7s) 0.2.24 — hang / cancel-late / disconnect / session_loss
+    hg = McpStdioShim(
+        fault=McpShimFault(kind="hang", match_method="tools/call", hang_ms=5)
+    )
+    hg.process_line('{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{}}')
+    hg_out = hg.process_line('{"jsonrpc":"2.0","id":1,"result":{"ok":true}}')
+    add("mcp_hang", bool(hg_out and "__faultline_hang" in hg_out))
+    rac = McpStdioShim(
+        fault=McpShimFault(
+            kind="response_after_cancellation", match_method="tools/call"
+        )
+    )
+    rac.process_line(
+        '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"t"}}'
+    )
+    rac.process_line(
+        '{"jsonrpc":"2.0","method":"notifications/cancelled","params":{"requestId":1}}'
+    )
+    rac_out = rac.process_line('{"jsonrpc":"2.0","id":1,"result":{"ok":true}}')
+    add(
+        "mcp_response_after_cancellation",
+        bool(
+            rac_out
+            and "__faultline_response_after_cancellation" in rac_out
+            and rac.cancel_seen
+        ),
+    )
+    dc = McpStdioShim(
+        fault=McpShimFault(kind="disconnect", match_method="tools/call")
+    )
+    dc.process_line('{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{}}')
+    add(
+        "mcp_disconnect",
+        dc.process_line('{"jsonrpc":"2.0","id":1,"result":{"ok":true}}') is None
+        and dc.disconnect_transport,
+    )
+    sl = McpStdioShim(
+        fault=McpShimFault(kind="session_loss", match_method="tools/call")
+    )
+    sl.process_line('{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{}}')
+    sl_out = sl.process_line('{"jsonrpc":"2.0","id":1,"result":{"ok":true}}')
+    add("mcp_session_loss", bool(sl_out and "__faultline_session_loss" in sl_out))
+
     # 8) Seed stability + diagnose + compare + catalog
     from faultline.catalog import catalog_summary
     from faultline.compare import compare_signatures

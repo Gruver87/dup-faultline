@@ -219,6 +219,10 @@ def main(argv: Optional[List[str]] = None) -> int:
             "sampling_inject",
             "log_flood",
             "second_initialize",
+            "hang",
+            "response_after_cancellation",
+            "disconnect",
+            "session_loss",
         ],
     )
     p_proxy.add_argument("--match", default="tools/call", help="JSON-RPC method match")
@@ -328,6 +332,10 @@ def main(argv: Optional[List[str]] = None) -> int:
             "sampling_inject",
             "log_flood",
             "second_initialize",
+            "hang",
+            "response_after_cancellation",
+            "disconnect",
+            "session_loss",
         ],
     )
     p_proxydemo.add_argument(
@@ -485,6 +493,9 @@ def main(argv: Optional[List[str]] = None) -> int:
             "truncate",
             "replace",
             "in_doubt",
+            "session_loss",
+            "hang",
+            "disconnect",
         ],
     )
     p_hmcp.add_argument("--delay-ms", type=int, default=0)
@@ -938,6 +949,28 @@ def main(argv: Optional[List[str]] = None) -> int:
                 '"params":{"requestId":1}}\n'
             )
             match = "tools/call"
+        elif fault == "response_after_cancellation":
+            client_in = io.StringIO(
+                '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"t"}}\n'
+                '{"jsonrpc":"2.0","method":"notifications/cancelled",'
+                '"params":{"requestId":1}}\n'
+            )
+            match = "tools/call"
+        elif fault == "hang":
+            client_in = io.StringIO(
+                '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{}}\n'
+            )
+            match = "tools/call"
+        elif fault == "disconnect":
+            client_in = io.StringIO(
+                '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{}}\n'
+            )
+            match = "tools/call"
+        elif fault == "session_loss":
+            client_in = io.StringIO(
+                '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{}}\n'
+            )
+            match = "tools/call"
         elif fault == "ping_drop":
             client_in = io.StringIO(
                 '{"jsonrpc":"2.0","id":1,"method":"ping","params":{}}\n'
@@ -965,7 +998,7 @@ def main(argv: Optional[List[str]] = None) -> int:
             )
             match = "tools/call"
         client_out = io.StringIO()
-        delay = 25 if fault in ("timeout", "orphan_late") else 0
+        delay = 25 if fault in ("timeout", "orphan_late", "hang") else 0
         ep = 1
         if fault in ("server_episode", "burst_error"):
             ep = episode

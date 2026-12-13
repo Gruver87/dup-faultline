@@ -69,8 +69,15 @@ FAULT_KINDS = frozenset(
         "sampling_inject",  # mid-call sampling/createMessage to client
         "log_flood",  # notifications/message storm
         "second_initialize",  # refuse second initialize on session
+        "hang",  # hold response up to capped hang_ms (MCP Lab timing)
+        "response_after_cancellation",  # late result after cancel (≠ cancel_ignore)
+        "disconnect",  # transport cut — drop + close pipes
+        "session_loss",  # HTTP/session invalidate mid-call
     }
 )
+
+# Hard cap — never unbounded hang (fail-closed resource bound)
+HANG_HARD_CAP_MS = 5_000
 
 
 @dataclass
@@ -104,6 +111,7 @@ class McpShimFault:
     arg_rename: Optional[Dict[str, str]] = None
     huge_chars: int = 65_536  # huge_payload size (capped in handler)
     progress_steps: int = 3  # progress_inject / log_flood count
+    hang_ms: int = 0  # hang hold; 0 → delay_ms or 100; capped by HANG_HARD_CAP_MS
 
     def __post_init__(self) -> None:
         if self.kind not in FAULT_KINDS:
@@ -138,6 +146,7 @@ class McpStdioShim:
     last_ok_result: Optional[Dict[str, Any]] = None  # stale_response cache
     cancel_seen: bool = False  # notifications/cancelled observed
     initialize_count: int = 0  # second_initialize tracking
+    disconnect_transport: bool = False  # disconnect → proxy must cut pipes
 
     def process_line(self, line: str) -> Optional[str]:
         """Return line to emit downstream, or None if dropped."""
@@ -236,6 +245,10 @@ class McpStdioShim:
             "elicitation_inject",
             "sampling_inject",
             "log_flood",
+            "hang",
+            "response_after_cancellation",
+            "disconnect",
+            "session_loss",
         ) and (method == "tools/call" or method.endswith("tools/call")):
             return True
         if self.fault.kind == "ping_drop" and (
@@ -379,24 +392,40 @@ class McpStdioShim:
             "notifications/cancelled"
         ):
             self.cancel_seen = True
+            if self.fault.kind == "cancel_ignore":
+                self.observations.append(
+                    McpShimObservation(
+                        request_id=msg.get("id"),
+                        method=method,
+                        fault_kind="cancel_ignore",
+                        upstream_forwarded=False,
+                        response_emitted=False,
+                        note="cancel observed — will still deliver result",
+                    )
+                )
+                return None  # swallow cancel — upstream never learns
+            if self.fault.kind == "response_after_cancellation":
+                self.observations.append(
+                    McpShimObservation(
+                        request_id=msg.get("id"),
+                        method=method,
+                        fault_kind="response_after_cancellation",
+                        upstream_forwarded=True,
+                        response_emitted=False,
+                        note="cancel forwarded — late result still coming",
+                    )
+                )
+                return raw  # forward cancel; response path still delivers
             self.observations.append(
                 McpShimObservation(
                     request_id=msg.get("id"),
                     method=method,
-                    fault_kind="cancel_ignore"
-                    if self.fault.kind == "cancel_ignore"
-                    else "none",
-                    upstream_forwarded=self.fault.kind != "cancel_ignore",
+                    fault_kind="none",
+                    upstream_forwarded=True,
                     response_emitted=False,
-                    note=(
-                        "cancel observed — will still deliver result"
-                        if self.fault.kind == "cancel_ignore"
-                        else "cancel observed"
-                    ),
+                    note="cancel observed",
                 )
             )
-            if self.fault.kind == "cancel_ignore":
-                return None  # swallow cancel — upstream never learns
             return raw
 
         # registry_inconsistency: ghost tool call never reaches upstream honestly
@@ -692,6 +721,14 @@ class McpStdioShim:
             return self._sampling_inject(msg, raw, rid)
         if kind == "log_flood":
             return self._log_flood(msg, raw, rid)
+        if kind == "hang":
+            return self._hang(msg, raw, rid)
+        if kind == "response_after_cancellation":
+            return self._response_after_cancellation(msg, raw, rid)
+        if kind == "disconnect":
+            return self._disconnect(msg, raw, rid)
+        if kind == "session_loss":
+            return self._session_loss_stdio(msg, raw, rid)
         if kind == "schema_drift":
             return self._schema_drift(msg, raw, rid)
         if kind == "wrong_id":
@@ -1523,6 +1560,103 @@ class McpStdioShim:
         )
         self.fault.applied -= 1
         return json.dumps(out, ensure_ascii=False)
+
+    def _hang(self, msg: Dict[str, Any], raw: str, rid: Any) -> str:
+        hold = int(self.fault.hang_ms or self.fault.delay_ms or 100)
+        hold = max(0, min(hold, HANG_HARD_CAP_MS))
+        time.sleep(hold / 1000.0)
+        bad = dict(msg)
+        if isinstance(bad.get("result"), dict):
+            result = dict(bad["result"])
+            result["__faultline_hang"] = True
+            result["hang_ms"] = hold
+            bad["result"] = result
+        else:
+            bad["result"] = {"__faultline_hang": True, "hang_ms": hold, "ok": True}
+        self.observations.append(
+            McpShimObservation(
+                request_id=rid,
+                method="(response)",
+                fault_kind="hang",
+                upstream_forwarded=True,
+                response_emitted=True,
+                note=f"hang — held {hold}ms (cap={HANG_HARD_CAP_MS})",
+            )
+        )
+        self.fault.applied -= 1
+        return json.dumps(bad, ensure_ascii=False)
+
+    def _response_after_cancellation(
+        self, msg: Dict[str, Any], raw: str, rid: Any
+    ) -> str:
+        bad = dict(msg)
+        if isinstance(bad.get("result"), dict):
+            result = dict(bad["result"])
+            result["__faultline_response_after_cancellation"] = True
+            result["cancel_seen"] = bool(self.cancel_seen)
+            bad["result"] = result
+        else:
+            bad["result"] = {
+                "__faultline_response_after_cancellation": True,
+                "cancel_seen": bool(self.cancel_seen),
+                "ok": True,
+            }
+        self.observations.append(
+            McpShimObservation(
+                request_id=rid,
+                method="(response)",
+                fault_kind="response_after_cancellation",
+                upstream_forwarded=True,
+                response_emitted=True,
+                note=(
+                    "response_after_cancellation — late result after cancel"
+                    if self.cancel_seen
+                    else "response_after_cancellation — result (cancel not seen)"
+                ),
+            )
+        )
+        self.fault.applied -= 1
+        return json.dumps(bad, ensure_ascii=False)
+
+    def _disconnect(self, msg: Dict[str, Any], raw: str, rid: Any) -> Optional[str]:
+        self.disconnect_transport = True
+        self.observations.append(
+            McpShimObservation(
+                request_id=rid,
+                method="(response)",
+                fault_kind="disconnect",
+                upstream_forwarded=True,
+                response_emitted=False,
+                note="disconnect — response withheld, transport cut signalled",
+            )
+        )
+        self.fault.applied -= 1
+        return None
+
+    def _session_loss_stdio(
+        self, msg: Dict[str, Any], raw: str, rid: Any
+    ) -> str:
+        err = {
+            "jsonrpc": "2.0",
+            "id": rid,
+            "error": {
+                "code": -32001,
+                "message": "faultline.session_loss — session invalidated",
+                "data": {"__faultline_session_loss": True},
+            },
+        }
+        self.observations.append(
+            McpShimObservation(
+                request_id=rid,
+                method="(response)",
+                fault_kind="session_loss",
+                upstream_forwarded=True,
+                response_emitted=True,
+                note="session_loss — stdio session invalidate theatre",
+            )
+        )
+        self.fault.applied -= 1
+        return json.dumps(err, ensure_ascii=False)
 
     def _result_with_error(self, msg: Dict[str, Any], raw: str, rid: Any) -> str:
         out = {

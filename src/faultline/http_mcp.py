@@ -292,7 +292,49 @@ def _handler_do_post(self: _Handler) -> None:
     except UnicodeDecodeError:
         self._refuse(400, "invalid utf-8")
         return
+    if self.server.session_closed:
+        self._refuse(404, "session closed")
+        return
     shim: McpStdioShim = self.server.shim
+    # session_loss: invalidate mid-call before upstream (HTTP plane)
+    if shim.fault.kind == "session_loss":
+        try:
+            peek = json.loads(body)
+        except json.JSONDecodeError:
+            peek = {}
+        method = str(peek.get("method") or "") if isinstance(peek, dict) else ""
+        if shim._match(method) if method else True:
+            self.server.session_closed = True
+            self.server.session_id = ""
+            shim.observations.append(
+                McpShimObservation(
+                    request_id=peek.get("id") if isinstance(peek, dict) else None,
+                    method=method or "(session)",
+                    fault_kind="session_loss",
+                    upstream_forwarded=False,
+                    response_emitted=True,
+                    note="session_loss — HTTP session invalidated mid-call",
+                )
+            )
+            shim.fault.applied += 1
+            err = json.dumps(
+                {
+                    "jsonrpc": "2.0",
+                    "id": peek.get("id") if isinstance(peek, dict) else None,
+                    "error": {
+                        "code": -32001,
+                        "message": "faultline.session_loss — session invalidated",
+                        "data": {"__faultline_session_loss": True},
+                    },
+                }
+            ).encode("utf-8")
+            self.send_response(404)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(err)))
+            self.end_headers()
+            self.wfile.write(err)
+            self.server.hits += 1
+            return
     out_req = shim.process_line(body)
     if out_req is None and shim.fail_closed:
         self._refuse(502, "fail-closed refused request")
@@ -627,6 +669,7 @@ def run_http_mcp_demo(
             headers = {
                 "Content-Type": "application/json",
                 "Accept": "application/json, text/event-stream",
+                "Mcp-Session-Id": "fl-demo-session",
             }
             if sse:
                 headers["Accept"] = "text/event-stream"
@@ -644,9 +687,14 @@ def run_http_mcp_demo(
                             and "event:" in raw
                             and "ok" in raw
                             and "__faultline_sse_corrupt" not in raw
+                            and "__faultline_session_loss" not in raw
                         )
                     else:
-                        client_saw_ok = code == 200 and "ok" in raw
+                        client_saw_ok = (
+                            code == 200
+                            and "ok" in raw
+                            and "__faultline_session_loss" not in raw
+                        )
             except urllib.error.HTTPError:
                 client_saw_ok = False
             except Exception:
@@ -673,8 +721,11 @@ def run_http_mcp_demo(
             "replace",
             "tool_error",
             "in_doubt",
+            "session_loss",
+            "hang",
+            "disconnect",
         )
-        and o.method in ("(response)", "(reverse-get)")
+        and o.method in ("(response)", "(reverse-get)", "(session)", "tools/call")
     )
     if reverse_get and fault_kind == "drop" and not client_saw_ok:
         verdict = FAIL_CLOSED

@@ -1,5 +1,14 @@
 ﻿# Changelog — DUP Faultline
 
+## 0.2.24
+
+- Triple-auditor Wave A (Qwen / DeepSeek / principal) vs MCP Lab timing/transport:
+  - MCP shim **`hang`** — capped hold (`hang_ms`, hard cap 5 s)
+  - MCP shim **`response_after_cancellation`** — cancel forwarded, late result still lands
+  - MCP shim **`disconnect`** — drop response + proxy pipe cut
+  - MCP shim / HTTP **`session_loss`** — session invalidate mid-call (404 + error)
+- Soak / PASS: **not** claimed
+
 ## 0.2.23
 
 - Triple-auditor (Qwen / DeepSeek / principal) vs MCP Lab / Test Kitchen / SEPs:

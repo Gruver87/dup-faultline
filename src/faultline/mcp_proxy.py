@@ -270,6 +270,17 @@ def run_mcp_proxy(
             if getattr(shim, "kill_upstream", False) and proc.poll() is None:
                 rc = _graceful_kill(proc)
                 break
+            if getattr(shim, "disconnect_transport", False):
+                # Transport cut: close upstream stdin, stop pumps (client sees drop)
+                stop.set()
+                try:
+                    if proc.stdin is not None:
+                        proc.stdin.close()
+                except OSError:
+                    pass
+                if proc.poll() is None:
+                    rc = _graceful_kill(proc)
+                break
             if not t_in.is_alive() and not t_out.is_alive():
                 # Client closed both directions; wait for upstream.
                 try:
@@ -348,6 +359,10 @@ def run_mcp_proxy(
             "elicitation_inject",
             "sampling_inject",
             "log_flood",
+            "hang",
+            "response_after_cancellation",
+            "disconnect",
+            "session_loss",
         )
         and o.method == "(response)"
     )
@@ -390,11 +405,16 @@ def run_mcp_proxy(
             "resources_inconsistency",
             "prompts_inconsistency",
             "cancel_ignore",
+            "response_after_cancellation",
             "second_initialize",
             "batch_refuse",
         )
         and o.method != "(response)"
-        and (o.response_emitted or o.fault_kind == "cancel_ignore")
+        and (
+            o.response_emitted
+            or o.fault_kind
+            in ("cancel_ignore", "response_after_cancellation")
+        )
     )
     if plane_ghost_hits > 0:
         faults_applied += plane_ghost_hits
