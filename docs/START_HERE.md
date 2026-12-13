@@ -41,6 +41,9 @@ faultline run --junit .faultline/honesty.xml --portrait .faultline/portrait
 | `plan validate` | Declarative tool×occurrence faults |
 | `mcp-wrap` | One-line MCP config through proxy |
 | `http-mcp` | Loopback HTTP JSON-RPC MCP proxy |
+| `assert-fixture` | Ground-truth fixture assertions |
+| `record-report` | mcp-proxy JSONL → anti-PASS HTML |
+| `network-toxic --mode packet_loss` | Every-N drop (Toxiproxy spirit) |
 | `init` / `demo` | Scaffold / one-shot artifacts |
 
 Exit `3` = ≥1 `SILENT_GREEN` (honesty rupture). Exit `0` = no silent-green **this run** — still not PASS.

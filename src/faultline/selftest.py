@@ -245,6 +245,34 @@ def run_selftest() -> Dict[str, Any]:
     hm = run_http_mcp_demo(fault_kind="drop")
     add("http_mcp_drop", hm.get("verdict") == FAIL_CLOSED, str(hm.get("verdict")))
 
+    # 7h) before_upstream + truncate + fixture assert + packet_loss
+    from faultline.fixture import DiskFixture
+    from faultline.fixture_assert import assert_fixture
+    from faultline.mcp_shim import McpShimFault, McpStdioShim
+
+    bu = McpStdioShim(
+        fault=McpShimFault(kind="drop", match_method="tools/call", phase="before_upstream")
+    )
+    add(
+        "before_upstream_drop",
+        bu.process_line(
+            '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{}}'
+        )
+        is None,
+    )
+    tr = McpStdioShim(fault=McpShimFault(kind="truncate", match_method="tools/call"))
+    tr.process_line('{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{}}')
+    tout = tr.process_line('{"jsonrpc":"2.0","id":1,"result":{"big":"ABCDEFGHIJ"}}')
+    add("mcp_truncate", bool(tout and "__faultline_truncated" in tout))
+    with tempfile.TemporaryDirectory(prefix="fl-fass-") as td5:
+        fx = DiskFixture(Path(td5))
+        fx.write_resource("k", "1")
+        fx.write_resource("k", "2")
+        fa = assert_fixture(fx, [{"type": "no_duplicate_resources", "id": "nd"}])
+        add("fixture_assert_dup", fa.get("verdict") == SILENT_GREEN)
+    ploss = run_network_toxic_probe(mode="packet_loss")
+    add("network_packet_loss", ploss.get("verdict") == FAIL_CLOSED, str(ploss.get("verdict")))
+
     # 8) Seed stability + diagnose + compare + catalog
     from faultline.catalog import catalog_summary
     from faultline.compare import compare_signatures

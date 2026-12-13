@@ -16,6 +16,9 @@ SUPPORTED = frozenset(
         "max_unverifiable",
         "no_banned_vocab_cells",
         "no_duplicate_write",
+        "fixture_max_writes",
+        "fixture_no_duplicate_resources",
+        "fixture_resource_count",
     }
 )
 
@@ -99,4 +102,48 @@ def _eval_one(
         if dup.get("verdict") == SG:
             return False, dup.get("reason") or "duplicate writes present"
         return True, dup.get("reason") or "no duplicate writes"
+    if kind in (
+        "fixture_max_writes",
+        "fixture_no_duplicate_resources",
+        "fixture_resource_count",
+    ):
+        fx = suite.get("fixture_assert") or suite.get("fixture") or {}
+        if not fx:
+            return False, f"{kind} needs fixture_assert on suite"
+        from faultline.vocab import SILENT_GREEN as SG
+
+        # Prefer precomputed fixture_assert results
+        if kind == "fixture_max_writes":
+            for r in fx.get("results") or []:
+                if r.get("kind") in ("max_writes", "writes_max", "fixture_max_writes"):
+                    return bool(r.get("held")), r.get("reason") or ""
+            writes = int((fx.get("snapshot") or {}).get("writes") or -1)
+            max_n = int(raw.get("max") if raw.get("max") is not None else 1)
+            if writes < 0:
+                return False, "no fixture snapshot writes"
+            return writes <= max_n, f"writes={writes} max={max_n}"
+        if kind == "fixture_no_duplicate_resources":
+            if fx.get("verdict") == SG and any(
+                r.get("kind") in ("no_duplicate_resources", "no_duplicate_writes")
+                and not r.get("held")
+                for r in (fx.get("results") or [])
+            ):
+                return False, "duplicate resources in fixture"
+            # fallback: check snapshot
+            resources = (fx.get("snapshot") or {}).get("resources") or {}
+            dups = [
+                k
+                for k, v in resources.items()
+                if int((v or {}).get("revisions") or 0) >= 2
+            ]
+            return len(dups) == 0, f"dup_keys={dups}"
+        if kind == "fixture_resource_count":
+            expect = int(raw.get("equals") if raw.get("equals") is not None else 1)
+            key = raw.get("resource") or raw.get("key")
+            resources = (fx.get("snapshot") or {}).get("resources") or {}
+            if key:
+                got = 1 if key in resources else 0
+                return got == expect, f"resource {key!r} present={got} equals={expect}"
+            got = int((fx.get("snapshot") or {}).get("resource_count") or 0)
+            return got == expect, f"resource_count={got} equals={expect}"
     return False, "unreachable"

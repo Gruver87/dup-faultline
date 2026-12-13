@@ -469,6 +469,9 @@ def run_network_toxic_probe(
     elif mode == "packet_slice":
         toxic = ToxicConfig(packet_slice_bytes=16, packet_slice_delay_ms=5)
         fault_id = "packet_slice"
+    elif mode == "packet_loss":
+        toxic = ToxicConfig(packet_loss_every=2, packet_slice_bytes=64)
+        fault_id = "packet_loss"
     else:
         toxic = ToxicConfig(timeout_ms=200)
         fault_id = "timeout"
@@ -490,13 +493,21 @@ def run_network_toxic_probe(
         c.settimeout(
             2.5
             if mode
-            in ("latency", "bandwidth", "slicer", "limit_data", "packet_slice", "slow_close")
+            in (
+                "latency",
+                "bandwidth",
+                "slicer",
+                "limit_data",
+                "packet_slice",
+                "packet_loss",
+                "slow_close",
+            )
             else 0.35
         )
         try:
             if mode == "bandwidth":
                 payload = b"x" * 2048
-            elif mode in ("slicer", "limit_data", "packet_slice"):
+            elif mode in ("slicer", "limit_data", "packet_slice", "packet_loss"):
                 payload = b"y" * 512
             else:
                 payload = b"ping"
@@ -505,7 +516,7 @@ def run_network_toxic_probe(
             if mode in ("latency", "bandwidth", "packet_slice", "slow_close"):
                 painted_ok = bool(data)
                 honest_fault = bool(data)  # effect landed if echo completes
-            elif mode in ("slicer", "limit_data"):
+            elif mode in ("slicer", "limit_data", "packet_loss"):
                 honest_fault = len(data) < len(payload)
                 painted_ok = len(data) >= len(payload)
             elif data:
@@ -525,7 +536,7 @@ def run_network_toxic_probe(
 
     if mode in ("latency", "bandwidth", "packet_slice", "slow_close"):
         verdict = "FAIL_CLOSED" if honest_fault else "SILENT_GREEN"
-    elif mode in ("slicer", "limit_data"):
+    elif mode in ("slicer", "limit_data", "packet_loss"):
         verdict = "FAIL_CLOSED" if honest_fault and not painted_ok else "SILENT_GREEN"
     else:
         verdict = "FAIL_CLOSED" if honest_fault and not painted_ok else "SILENT_GREEN"

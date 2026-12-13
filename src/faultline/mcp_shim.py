@@ -20,6 +20,7 @@ FAULT_KINDS = frozenset(
     {
         "none",
         "drop",
+        "drop_request",  # before_upstream — never reach server
         "delay",
         "corrupt",
         "error",
@@ -28,6 +29,7 @@ FAULT_KINDS = frozenset(
         "rate_limit",
         "reorder",
         "timeout",  # delay then drop — mcp-chaos agent-trap
+        "truncate",  # ChaosMCP truncate_result
     }
 )
 
@@ -36,13 +38,15 @@ FAULT_KINDS = frozenset(
 class McpShimFault:
     """One inject rule for a JSON-RPC message stream."""
 
-    kind: str  # drop|delay|corrupt|error|empty|duplicate|rate_limit|reorder|timeout|none
+    kind: str  # see FAULT_KINDS
     delay_ms: int = 0
     match_method: Optional[str] = None  # e.g. tools/call
     applied: int = 0
     rate_limit_remaining: int = 0  # for rate_limit: allow N then error
     # timeout default hold — tests override via delay_ms; prod-ish 30s
     timeout_ms: int = 30_000
+    phase: str = "after_upstream"  # after_upstream | before_upstream
+    truncate_chars: int = 32  # for truncate kind
 
     def __post_init__(self) -> None:
         if self.kind not in FAULT_KINDS:
@@ -125,8 +129,25 @@ class McpStdioShim:
             rule = self.plan_armer.on_tools_call(tool)
             if rule is not None:
                 self.fault.kind = rule.inject
+                self.fault.phase = str(rule.phase or "after_upstream")
                 if rule.delay_ms:
                     self.fault.delay_ms = int(rule.delay_ms)
+                # before_upstream / drop_request: do not forward to server
+                if rule.inject == "drop_request" or rule.phase == "before_upstream":
+                    self.observations.append(
+                        McpShimObservation(
+                            request_id=msg.get("id"),
+                            method=method,
+                            fault_kind=rule.inject,
+                            upstream_forwarded=False,
+                            response_emitted=False,
+                            note=(
+                                f"plan rule {rule.name!r} BEFORE_UPSTREAM "
+                                f"tool={tool!r} — request dropped"
+                            ),
+                        )
+                    )
+                    return None
                 self.observations.append(
                     McpShimObservation(
                         request_id=msg.get("id"),
@@ -150,7 +171,20 @@ class McpStdioShim:
                 )
             )
             return raw
-        # Always forward request; faults act on response (except we mark intent).
+        # before_upstream on static fault
+        if self.fault.kind == "drop_request" or self.fault.phase == "before_upstream":
+            self.observations.append(
+                McpShimObservation(
+                    request_id=msg.get("id"),
+                    method=method,
+                    fault_kind=self.fault.kind,
+                    upstream_forwarded=False,
+                    response_emitted=False,
+                    note="BEFORE_UPSTREAM — request not forwarded",
+                )
+            )
+            return None
+        # Forward request; faults act on response.
         self.observations.append(
             McpShimObservation(
                 request_id=msg.get("id"),
@@ -265,6 +299,30 @@ class McpStdioShim:
             )
             self.fault.applied -= 1
             return json.dumps(empty, ensure_ascii=False)
+        if kind == "truncate":
+            bad = dict(msg)
+            if "result" in bad:
+                text = json.dumps(bad.get("result"), ensure_ascii=False)
+                n = max(1, int(self.fault.truncate_chars or 32))
+                bad["result"] = {
+                    "__faultline_truncated": True,
+                    "was_prefix": text[:n],
+                }
+            else:
+                bad["result"] = {"__faultline_truncated": True}
+            self.observations.append(
+                McpShimObservation(
+                    request_id=rid,
+                    method="(response)",
+                    fault_kind="truncate",
+                    upstream_forwarded=True,
+                    response_emitted=True,
+                    corrupt=True,
+                    note="truncated result — partial ok theatre",
+                )
+            )
+            self.fault.applied -= 1
+            return json.dumps(bad, ensure_ascii=False)
         if kind == "duplicate":
             # Emit once here; caller/proxy may write twice. We return same body;
             # observation marks duplicate intent for receipt.

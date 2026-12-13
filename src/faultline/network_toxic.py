@@ -28,6 +28,8 @@ class ToxicConfig:
     # Real Toxiproxy slicer (chunk + delay)
     packet_slice_bytes: int = 0  # 0 = off; max chunk size when forwarding
     packet_slice_delay_ms: int = 0
+    # Deterministic packet loss: drop every Nth chunk (Toxiproxy spirit, no RNG)
+    packet_loss_every: int = 0  # 0 = off; 2 = drop 2nd,4th,...
 
 
 class LoopbackToxicProxy:
@@ -115,6 +117,7 @@ class LoopbackToxicProxy:
                 limit_data_bytes=limit,
                 packet_slice_bytes=int(self.toxic.packet_slice_bytes or 0),
                 packet_slice_delay_ms=int(self.toxic.packet_slice_delay_ms or 0),
+                packet_loss_every=int(self.toxic.packet_loss_every or 0),
             )
         except OSError:
             pass
@@ -138,6 +141,7 @@ class LoopbackToxicProxy:
         limit_data_bytes: int = 0,
         packet_slice_bytes: int = 0,
         packet_slice_delay_ms: int = 0,
+        packet_loss_every: int = 0,
     ) -> None:
         a.setblocking(False)
         b.setblocking(False)
@@ -148,6 +152,7 @@ class LoopbackToxicProxy:
         if packet_slice_bytes > 0:
             chunk = min(chunk, max(1, packet_slice_bytes))
         forwarded = 0
+        chunk_i = 0
         try:
             while True:
                 r, _, x = select.select(sockets, [], sockets, 1.0)
@@ -175,6 +180,11 @@ class LoopbackToxicProxy:
                         piece = data[offset:]
                         if packet_slice_bytes > 0:
                             piece = data[offset : offset + packet_slice_bytes]
+                        chunk_i += 1
+                        if packet_loss_every > 0 and (chunk_i % packet_loss_every) == 0:
+                            # drop this piece deterministically
+                            offset += len(piece)
+                            continue
                         try:
                             other.sendall(piece)
                         except OSError:

@@ -95,6 +95,7 @@ P1 closed in 0.2.8: **live `mcp-proxy`** (fail-closed default), `correlate`, sli
 P1/P2 closed in 0.2.9: Content-Length `--framed`, `packet_slice`/`slow_close`, `replay`, SARIF.  
 P0/P1 closed in 0.2.11: duplicate-write gate, MCP rate_limit/reorder, HTTP status-inject, mcp-doctor, `ci github`.  
 P0 closed in 0.2.12: fixture four-facts, MCP timeout, fault plan, mcp-wrap, loopback HTTP MCP.  
+P0/P1 closed in 0.2.13: before_upstream/drop_request, truncate, assert-fixture, record-report, packet_loss.  
 Still open (P2): full Streamable-HTTP SSE event faults; PyPI OIDC; Jepsen shrink.
 
 ---

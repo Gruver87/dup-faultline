@@ -91,6 +91,26 @@ EVIDENCE: Dict[str, Dict[str, Any]] = {
         "faults": [],
         "commands": ["faultline http-mcp"],
     },
+    "before_upstream": {
+        "modules": ["faultline.mcp_shim", "faultline.fault_plan"],
+        "faults": [],
+        "commands": ["faultline mcp-proxy --phase before_upstream"],
+    },
+    "truncate_result": {
+        "modules": ["faultline.mcp_shim"],
+        "faults": [],
+        "commands": ["faultline mcp-proxy-demo --fault truncate"],
+    },
+    "fixture_assertions": {
+        "modules": ["faultline.fixture_assert", "faultline.hypotheses"],
+        "faults": [],
+        "commands": ["faultline assert-fixture"],
+    },
+    "record_report": {
+        "modules": ["faultline.record_report"],
+        "faults": [],
+        "commands": ["faultline record-report"],
+    },
     "stale_claim": {
         "modules": ["faultline.faults", "faultline.targets"],
         "faults": ["stale_claim"],

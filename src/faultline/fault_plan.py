@@ -15,6 +15,7 @@ ALLOWED_INJECT = frozenset(
     {
         "none",
         "drop",
+        "drop_request",
         "delay",
         "corrupt",
         "error",
@@ -23,6 +24,7 @@ ALLOWED_INJECT = frozenset(
         "rate_limit",
         "reorder",
         "timeout",
+        "truncate",
     }
 )
 

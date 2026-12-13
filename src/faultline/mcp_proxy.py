@@ -137,6 +137,8 @@ def run_mcp_proxy(
     record_path: Optional[Path] = None,
     plan_path: Optional[Path] = None,
     fixture_dir: Optional[Path] = None,
+    phase: str = "after_upstream",
+    truncate_chars: int = 32,
 ) -> Dict[str, Any]:
     """Spawn upstream MCP server and proxy stdio through the honesty shim.
 
@@ -153,6 +155,8 @@ def run_mcp_proxy(
         delay_ms=delay_ms,
         match_method=match_method or None,
         rate_limit_remaining=int(rate_budget),
+        phase=phase if phase in ("after_upstream", "before_upstream") else "after_upstream",
+        truncate_chars=int(truncate_chars or 32),
     )
     shim = McpStdioShim(fault=fault, fail_closed=fail_closed)
     if plan_path is not None:
@@ -268,9 +272,19 @@ def run_mcp_proxy(
             "rate_limit",
             "reorder",
             "timeout",
+            "truncate",
+            "drop_request",
         )
         and o.method == "(response)"
     )
+    before_drops = sum(
+        1
+        for o in shim.observations
+        if o.upstream_forwarded is False
+        and o.fault_kind in ("drop_request", "drop", "timeout", "truncate", "error")
+    )
+    if before_drops > 0:
+        faults_applied += before_drops
     client_saw_ok = faults_applied == 0 and drops == 0 and shim.internal_errors == 0
     # Ground truth: if we injected a response fault, upstream truth is "not ok for client"
     ground_truth_ok = fault_kind == "none" or faults_applied == 0

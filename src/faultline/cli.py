@@ -151,6 +151,7 @@ def main(argv: Optional[List[str]] = None) -> int:
             "limit_data",
             "slow_close",
             "packet_slice",
+            "packet_loss",
         ],
         default="timeout",
     )
@@ -178,9 +179,16 @@ def main(argv: Optional[List[str]] = None) -> int:
             "rate_limit",
             "reorder",
             "timeout",
+            "truncate",
+            "drop_request",
         ],
     )
     p_proxy.add_argument("--match", default="tools/call", help="JSON-RPC method match")
+    p_proxy.add_argument(
+        "--phase",
+        choices=["after_upstream", "before_upstream"],
+        default="after_upstream",
+    )
     p_proxy.add_argument("--delay-ms", type=int, default=0)
     p_proxy.add_argument(
         "--rate-budget",
@@ -231,6 +239,8 @@ def main(argv: Optional[List[str]] = None) -> int:
             "rate_limit",
             "reorder",
             "timeout",
+            "truncate",
+            "drop_request",
         ],
     )
 
@@ -382,6 +392,26 @@ def main(argv: Optional[List[str]] = None) -> int:
         ],
     )
     p_hmcp.add_argument("--delay-ms", type=int, default=0)
+
+    p_fass = sub.add_parser(
+        "assert-fixture",
+        help="ChaosMCP-style fixture assertions (ground truth)",
+    )
+    p_fass.add_argument("--fixture-dir", type=Path, required=True)
+    p_fass.add_argument(
+        "--assert-json",
+        type=Path,
+        required=True,
+        help="JSON list of assertions",
+    )
+
+    p_rec = sub.add_parser(
+        "record-report",
+        help="Offline HTML/summary from mcp-proxy --record JSONL (never PASS)",
+    )
+    p_rec.add_argument("record", type=Path)
+    p_rec.add_argument("--out", type=Path, default=Path(".faultline/record-report"))
+    p_rec.add_argument("--lang", choices=["en", "ru"], default="en")
 
     args = parser.parse_args(argv)
 
@@ -629,9 +659,22 @@ def main(argv: Optional[List[str]] = None) -> int:
                 }
             )
             return EXIT_USAGE
+        # Apply phase to shim via temporary env of fault — run_mcp_proxy builds fault;
+        # for before_upstream without plan, use drop_request kind when phase set.
+        fault_kind = args.fault
+        phase = getattr(args, "phase", "after_upstream") or "after_upstream"
+        if phase == "before_upstream" and fault_kind in (
+            "drop",
+            "timeout",
+            "error",
+            "empty",
+            "corrupt",
+            "truncate",
+        ):
+            fault_kind = "drop_request"
         ledger = run_mcp_proxy(
             upstream,
-            fault_kind=args.fault,
+            fault_kind=fault_kind,
             match_method=args.match,
             delay_ms=int(args.delay_ms),
             fail_closed=not bool(args.fail_open),
@@ -641,6 +684,7 @@ def main(argv: Optional[List[str]] = None) -> int:
             record_path=getattr(args, "record", None),
             plan_path=getattr(args, "plan", None),
             fixture_dir=getattr(args, "fixture_dir", None),
+            phase=phase,
         )
         # Interactive proxy already streamed to stdout; print ledger to stderr path via JSON last
         _print(ledger)
@@ -853,6 +897,27 @@ def main(argv: Optional[List[str]] = None) -> int:
         if result.get("verdict") == "UNVERIFIABLE":
             return EXIT_CANNOT_PROCEED
         return EXIT_CLEAN
+
+    if args.cmd == "assert-fixture":
+        from faultline.fixture_assert import assert_fixture
+
+        assertions = json.loads(args.assert_json.read_text(encoding="utf-8"))
+        if isinstance(assertions, dict) and "assertions" in assertions:
+            assertions = assertions["assertions"]
+        result = assert_fixture(args.fixture_dir, list(assertions))
+        _print(result)
+        if result.get("verdict") == "SILENT_GREEN":
+            return EXIT_RUPTURE
+        if result.get("verdict") == "UNVERIFIABLE" or not result.get("all_held"):
+            return EXIT_CANNOT_PROCEED
+        return EXIT_CLEAN
+
+    if args.cmd == "record-report":
+        from faultline.record_report import write_record_report
+
+        result = write_record_report(args.record, args.out, lang=args.lang)
+        _print(result)
+        return EXIT_CLEAN if result.get("ok") else EXIT_CANNOT_PROCEED
 
     return EXIT_USAGE
 

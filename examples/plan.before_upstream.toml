@@ -1,0 +1,10 @@
+# before_upstream — request never reaches server (ChaosMCP phase)
+seed = "before-1"
+max_faults = 4
+
+[[rules]]
+name = "block-write"
+tool = "write_file"
+inject = "drop_request"
+occurrence = 1
+phase = "before_upstream"

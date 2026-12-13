@@ -1,5 +1,16 @@
 ﻿# Changelog — DUP Faultline
 
+## 0.2.13
+
+- Triple-auditor P0 vs ChaosMCP / mcp-chaos / Toxiproxy:
+  - **`before_upstream` / `drop_request`** — request never reaches upstream (phase enforced)
+  - MCP shim **`truncate`** (partial-result theatre)
+  - **`faultline assert-fixture`** — ChaosMCP-style ground-truth assertions
+  - **`faultline record-report`** — JSONL → anti-PASS HTML
+  - Network toxic **`packet_loss`** (every-N drop)
+  - Plan example `examples/plan.before_upstream.toml`
+- Soak / PASS: **not** claimed
+
 ## 0.2.12
 
 - Critical triple-auditor cut (ChaosMCP / mcp-chaos / litmus-lite):
