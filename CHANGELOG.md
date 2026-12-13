@@ -1,5 +1,14 @@
 ﻿# Changelog — DUP Faultline
 
+## 0.2.18
+
+- P2 closed: **full reverse-GET Streamable-HTTP** to real loopback upstream
+  - `GET /mcp` Accept: `text/event-stream` proxied upstream → client
+  - Per-event faults on reverse channel (`drop` / `corrupt` / `truncate` / …)
+  - `UpstreamHttpMcp` fixture (POST JSON + GET reverse SSE)
+  - CLI: `http-mcp --reverse-get` / `--with-upstream`
+- Soak / PASS: **not** claimed
+
 ## 0.2.17
 
 - Triple-auditor vs havoc / agentchaos:

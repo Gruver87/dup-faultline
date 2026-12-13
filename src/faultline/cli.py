@@ -402,7 +402,7 @@ def main(argv: Optional[List[str]] = None) -> int:
 
     p_hmcp = sub.add_parser(
         "http-mcp",
-        help="Loopback HTTP JSON-RPC MCP proxy demo (fail-closed)",
+        help="Streamable-HTTP MCP proxy demo — POST + reverse-GET (fail-closed)",
     )
     p_hmcp.add_argument(
         "--fault",
@@ -416,13 +416,26 @@ def main(argv: Optional[List[str]] = None) -> int:
             "error",
             "empty",
             "duplicate",
+            "truncate",
+            "replace",
+            "in_doubt",
         ],
     )
     p_hmcp.add_argument("--delay-ms", type=int, default=0)
     p_hmcp.add_argument(
         "--sse",
         action="store_true",
-        help="Streamable-HTTP SSE response framing (event-level faults)",
+        help="Streamable-HTTP SSE response framing on POST (event-level faults)",
+    )
+    p_hmcp.add_argument(
+        "--reverse-get",
+        action="store_true",
+        help="Exercise GET reverse SSE channel via real loopback upstream",
+    )
+    p_hmcp.add_argument(
+        "--with-upstream",
+        action="store_true",
+        help="POST through a real loopback Streamable-HTTP upstream",
     )
 
     p_redact = sub.add_parser(
@@ -961,6 +974,8 @@ def main(argv: Optional[List[str]] = None) -> int:
             fault_kind=args.fault,
             delay_ms=int(args.delay_ms),
             sse=bool(getattr(args, "sse", False)),
+            reverse_get=bool(getattr(args, "reverse_get", False)),
+            with_upstream=bool(getattr(args, "with_upstream", False)),
         )
         _print(result)
         if result.get("verdict") == "SILENT_GREEN":

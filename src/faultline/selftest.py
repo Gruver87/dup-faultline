@@ -336,6 +336,19 @@ def run_selftest() -> Dict[str, Any]:
     fz = fuzz_plan_file(Path("examples/plan.noisy_for_shrink.toml"), seeds=4)
     add("fuzz_seeds", bool(fz.get("ok") and int(fz.get("rupture_classes") or 0) >= 1))
 
+    # 7m) reverse-GET Streamable-HTTP
+    rev = run_http_mcp_demo(fault_kind="drop", reverse_get=True)
+    add(
+        "http_mcp_reverse_get_drop",
+        rev.get("verdict") == FAIL_CLOSED and rev.get("reverse_hits", 0) >= 1,
+        str(rev.get("verdict")),
+    )
+    rev_ok = run_http_mcp_demo(fault_kind="none", reverse_get=True)
+    add(
+        "http_mcp_reverse_get_ok",
+        bool(rev_ok.get("client_saw_ok") and rev_ok.get("with_upstream")),
+    )
+
     # 8) Seed stability + diagnose + compare + catalog
     from faultline.catalog import catalog_summary
     from faultline.compare import compare_signatures

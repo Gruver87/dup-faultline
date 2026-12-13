@@ -141,6 +141,11 @@ EVIDENCE: Dict[str, Dict[str, Any]] = {
         "faults": [],
         "commands": ["faultline http-mcp --sse"],
     },
+    "reverse_get_sse": {
+        "modules": ["faultline.http_mcp"],
+        "faults": [],
+        "commands": ["faultline http-mcp --reverse-get"],
+    },
     "graceful_process_exit": {
         "modules": ["faultline.mcp_proxy"],
         "faults": [],

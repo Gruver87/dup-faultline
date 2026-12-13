@@ -41,6 +41,8 @@ jobs:
           faultline fuzz-seeds --plan examples/plan.noisy_for_shrink.toml --seeds 4
           faultline http-mcp --fault drop
           faultline http-mcp --fault drop --sse
+          faultline http-mcp --reverse-get --fault drop
+          faultline http-mcp --with-upstream --fault none
           faultline mcp-proxy-demo --fault in_doubt
           faultline mcp-proxy-demo --fault drop_field
           faultline validate --strict examples/scenario.quick.toml

@@ -45,6 +45,7 @@ faultline run --junit .faultline/honesty.xml --portrait .faultline/portrait
 | `record-report` | mcp-proxy JSONL → anti-PASS HTML |
 | `redact` | Strip secrets from JSONL records |
 | `http-mcp --sse` | Streamable-HTTP SSE event faults |
+| `http-mcp --reverse-get` | GET reverse SSE via real loopback upstream |
 | `shrink` | Jepsen-style minimal fault-plan reproducer |
 | `fuzz-seeds` | Unique honesty rupture classes (no %) |
 | `corrupt-checkpoint` | Flip bytes in durable checkpoint |

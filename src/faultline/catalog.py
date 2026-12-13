@@ -273,6 +273,16 @@ CATALOG: List[TrapEntry] = [
         implemented=True,
     ),
     TrapEntry(
+        id="reverse_get_sse",
+        title="Reverse-GET Streamable-HTTP SSE",
+        severity="P0",
+        family="http_mcp",
+        honesty_trap="Server→client channel unproxied / unfaulted",
+        competitor_gap="MCP Streamable HTTP GET + agentchaos ReverseGET",
+        dup_edge="http-mcp --reverse-get via real loopback upstream",
+        implemented=True,
+    ),
+    TrapEntry(
         id="graceful_process_exit",
         title="Kill without SIGTERM grace",
         severity="P2",

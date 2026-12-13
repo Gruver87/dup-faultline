@@ -100,7 +100,8 @@ P0/P1 closed in 0.2.14: replace, jitter, tool_error, process_exit, max_tool_call
 P1 closed in 0.2.15: record redaction, http-mcp SSE framing, graceful SIGTERM→kill.  
 P0/P1 closed in 0.2.16: in_doubt, fail_after, plan shrink, corrupt-checkpoint, YAML plan aliases.  
 P0/P1 closed in 0.2.17: drop_field, notify_dup, episode burst, fuzz-seeds, PyPI OIDC workflow.  
-Still open (P2): full upstream Streamable-HTTP reverse-GET (loopback SSE exists).
+P0 closed in 0.2.18: reverse-GET Streamable-HTTP to real loopback upstream + event faults.  
+Still open (P2): multi-hop non-loopback upstream (refused by design); public PyPI trusted-publisher env.
 
 ---
 
