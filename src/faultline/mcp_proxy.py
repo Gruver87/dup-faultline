@@ -226,6 +226,16 @@ def run_mcp_proxy(
                 rc = proc.wait(timeout=2)
                 shim.internal_errors += 1
                 break
+            if getattr(shim, "kill_upstream", False) and proc.poll() is None:
+                try:
+                    proc.kill()
+                except OSError:
+                    pass
+                try:
+                    rc = proc.wait(timeout=2)
+                except subprocess.TimeoutExpired:
+                    rc = -9
+                break
             if not t_in.is_alive() and not t_out.is_alive():
                 # Client closed both directions; wait for upstream.
                 try:
@@ -274,14 +284,26 @@ def run_mcp_proxy(
             "timeout",
             "truncate",
             "drop_request",
+            "replace",
+            "jitter",
+            "tool_error",
+            "process_exit",
         )
         and o.method == "(response)"
     )
+    process_exits = sum(
+        1
+        for o in shim.observations
+        if o.fault_kind == "process_exit" and o.method != "(response)"
+    )
+    if process_exits > 0:
+        faults_applied += process_exits
     before_drops = sum(
         1
         for o in shim.observations
         if o.upstream_forwarded is False
-        and o.fault_kind in ("drop_request", "drop", "timeout", "truncate", "error")
+        and o.fault_kind
+        in ("drop_request", "drop", "timeout", "truncate", "error", "process_exit")
     )
     if before_drops > 0:
         faults_applied += before_drops

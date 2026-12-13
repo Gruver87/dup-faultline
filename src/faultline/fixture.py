@@ -27,7 +27,7 @@ class DiskFixture:
         self.root.mkdir(parents=True, exist_ok=True)
         self._ledger_path().parent.mkdir(parents=True, exist_ok=True)
         if not self._ledger_path().is_file():
-            self._write_ledger({"resources": {}, "writes": 0})
+            self._write_ledger({"resources": {}, "writes": 0, "tool_calls": {}})
 
     def _ledger_path(self) -> Path:
         return self.root / "faultline_fixture.json"
@@ -42,7 +42,17 @@ class DiskFixture:
 
     def reset(self) -> None:
         with self._lock:
-            self._write_ledger({"resources": {}, "writes": 0})
+            self._write_ledger({"resources": {}, "writes": 0, "tool_calls": {}})
+
+    def record_tool_call(self, tool: str) -> int:
+        """Count tool invocations independently of agent beliefs."""
+        with self._lock:
+            data = self._read_ledger()
+            calls = dict(data.get("tool_calls") or {})
+            calls[tool] = int(calls.get(tool) or 0) + 1
+            data["tool_calls"] = calls
+            self._write_ledger(data)
+            return int(calls[tool])
 
     def write_resource(self, key: str, content: str = "") -> Dict[str, Any]:
         """Simulate durable write — ground truth increments even if response dropped."""
@@ -53,6 +63,8 @@ class DiskFixture:
             resources[key] = {"content": content, "revisions": int((prev or {}).get("revisions") or 0) + 1}
             data["resources"] = resources
             data["writes"] = int(data.get("writes") or 0) + 1
+            if "tool_calls" not in data:
+                data["tool_calls"] = {}
             self._write_ledger(data)
             # also materialize file for operators
             path = self.root / "resources" / key.replace("/", "_").replace("\\", "_")
@@ -81,11 +93,14 @@ class DiskFixture:
     def snapshot(self) -> Dict[str, Any]:
         with self._lock:
             data = self._read_ledger()
+            calls = dict(data.get("tool_calls") or {})
             return {
                 "root": str(self.root),
                 "resource_count": len(data.get("resources") or {}),
                 "writes": int(data.get("writes") or 0),
                 "resources": dict(data.get("resources") or {}),
+                "tool_calls": calls,
+                "total_tool_calls": int(sum(int(v) for v in calls.values())),
             }
 
 

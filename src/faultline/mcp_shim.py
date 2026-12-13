@@ -11,6 +11,7 @@ silently forwarded) when fail_closed=True — invert of mcp-chaos fail-open.
 
 from __future__ import annotations
 
+import hashlib
 import json
 import time
 from dataclasses import dataclass, field
@@ -30,6 +31,10 @@ FAULT_KINDS = frozenset(
         "reorder",
         "timeout",  # delay then drop — mcp-chaos agent-trap
         "truncate",  # ChaosMCP truncate_result
+        "replace",  # ChaosMCP replace_result — liar ok payload
+        "jitter",  # seeded delay in [0, delay_ms]
+        "tool_error",  # MCP isError content (vs JSON-RPC error)
+        "process_exit",  # kill upstream mid-flight
     }
 )
 
@@ -47,6 +52,8 @@ class McpShimFault:
     timeout_ms: int = 30_000
     phase: str = "after_upstream"  # after_upstream | before_upstream
     truncate_chars: int = 32  # for truncate kind
+    replace_payload: Optional[Dict[str, Any]] = None  # for replace
+    jitter_seed: str = "faultline"  # deterministic jitter
 
     def __post_init__(self) -> None:
         if self.kind not in FAULT_KINDS:
@@ -75,6 +82,7 @@ class McpStdioShim:
     fail_closed: bool = True  # DUP invert: refuse silent forward on parse chaos
     internal_errors: int = 0
     plan_armer: Any = None  # Optional PlanArmer — avoid cycle at import
+    kill_upstream: bool = False  # process_exit → proxy must kill
 
     def process_line(self, line: str) -> Optional[str]:
         """Return line to emit downstream, or None if dropped."""
@@ -134,6 +142,8 @@ class McpStdioShim:
                     self.fault.delay_ms = int(rule.delay_ms)
                 # before_upstream / drop_request: do not forward to server
                 if rule.inject == "drop_request" or rule.phase == "before_upstream":
+                    if rule.inject == "process_exit":
+                        self.kill_upstream = True
                     self.observations.append(
                         McpShimObservation(
                             request_id=msg.get("id"),
@@ -148,6 +158,21 @@ class McpStdioShim:
                         )
                     )
                     return None
+                if rule.inject == "process_exit":
+                    self.kill_upstream = True
+                    self.fault.kind = "process_exit"
+                    self.observations.append(
+                        McpShimObservation(
+                            request_id=msg.get("id"),
+                            method=method,
+                            fault_kind="process_exit",
+                            upstream_forwarded=True,
+                            response_emitted=False,
+                            note=f"plan rule {rule.name!r} PROCESS_EXIT tool={tool!r}",
+                        )
+                    )
+                    self.fault.applied += 1
+                    return raw
                 self.observations.append(
                     McpShimObservation(
                         request_id=msg.get("id"),
@@ -173,6 +198,8 @@ class McpStdioShim:
             return raw
         # before_upstream on static fault
         if self.fault.kind == "drop_request" or self.fault.phase == "before_upstream":
+            if self.fault.kind == "process_exit":
+                self.kill_upstream = True
             self.observations.append(
                 McpShimObservation(
                     request_id=msg.get("id"),
@@ -184,6 +211,21 @@ class McpStdioShim:
                 )
             )
             return None
+        if self.fault.kind == "process_exit":
+            # Kill after forward so upstream may have started work
+            self.kill_upstream = True
+            self.observations.append(
+                McpShimObservation(
+                    request_id=msg.get("id"),
+                    method=method,
+                    fault_kind="process_exit",
+                    upstream_forwarded=True,
+                    response_emitted=False,
+                    note="PROCESS_EXIT — proxy kills upstream",
+                )
+            )
+            self.fault.applied += 1
+            return raw
         # Forward request; faults act on response.
         self.observations.append(
             McpShimObservation(
@@ -323,6 +365,87 @@ class McpStdioShim:
             )
             self.fault.applied -= 1
             return json.dumps(bad, ensure_ascii=False)
+        if kind == "replace":
+            payload = self.fault.replace_payload or {
+                "__faultline_replaced": True,
+                "ok": True,
+                "note": "liar success — ground truth may disagree",
+            }
+            replaced = {"jsonrpc": "2.0", "id": rid, "result": payload}
+            self.observations.append(
+                McpShimObservation(
+                    request_id=rid,
+                    method="(response)",
+                    fault_kind="replace",
+                    upstream_forwarded=True,
+                    response_emitted=True,
+                    corrupt=True,
+                    note="replace_result — painted ok",
+                )
+            )
+            self.fault.applied -= 1
+            return json.dumps(replaced, ensure_ascii=False)
+        if kind == "jitter":
+            # Seed-stable delay in [0, delay_ms] — no real RNG theatre
+            seed = f"{self.fault.jitter_seed}:{rid}:{self.fault.delay_ms}"
+            digest = hashlib.sha256(seed.encode("utf-8")).hexdigest()
+            span = max(0, int(self.fault.delay_ms or 0))
+            hold = int(digest[:8], 16) % (span + 1) if span else 0
+            time.sleep(hold / 1000.0)
+            self.observations.append(
+                McpShimObservation(
+                    request_id=rid,
+                    method="(response)",
+                    fault_kind="jitter",
+                    upstream_forwarded=True,
+                    response_emitted=True,
+                    note=f"jitter hold_ms={hold} span={span}",
+                )
+            )
+            self.fault.applied -= 1
+            return raw
+        if kind == "tool_error":
+            # MCP tools/call isError content — not JSON-RPC error envelope
+            te = {
+                "jsonrpc": "2.0",
+                "id": rid,
+                "result": {
+                    "content": [
+                        {
+                            "type": "text",
+                            "text": "faultline.mcp_shim injected tool_error",
+                        }
+                    ],
+                    "isError": True,
+                    "__faultline_tool_error": True,
+                },
+            }
+            self.observations.append(
+                McpShimObservation(
+                    request_id=rid,
+                    method="(response)",
+                    fault_kind="tool_error",
+                    upstream_forwarded=True,
+                    response_emitted=True,
+                    note="tool_error isError=true (not rpc error)",
+                )
+            )
+            self.fault.applied -= 1
+            return json.dumps(te, ensure_ascii=False)
+        if kind == "process_exit":
+            self.kill_upstream = True
+            self.observations.append(
+                McpShimObservation(
+                    request_id=rid,
+                    method="(response)",
+                    fault_kind="process_exit",
+                    upstream_forwarded=True,
+                    response_emitted=False,
+                    note="PROCESS_EXIT on response path — drop + kill",
+                )
+            )
+            self.fault.applied -= 1
+            return None
         if kind == "duplicate":
             # Emit once here; caller/proxy may write twice. We return same body;
             # observation marks duplicate intent for receipt.

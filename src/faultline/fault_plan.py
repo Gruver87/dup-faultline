@@ -25,6 +25,10 @@ ALLOWED_INJECT = frozenset(
         "reorder",
         "timeout",
         "truncate",
+        "replace",
+        "jitter",
+        "tool_error",
+        "process_exit",
     }
 )
 

@@ -111,6 +111,26 @@ EVIDENCE: Dict[str, Dict[str, Any]] = {
         "faults": [],
         "commands": ["faultline record-report"],
     },
+    "replace_result": {
+        "modules": ["faultline.mcp_shim"],
+        "faults": [],
+        "commands": ["faultline mcp-proxy-demo --fault replace"],
+    },
+    "process_exit": {
+        "modules": ["faultline.mcp_shim", "faultline.mcp_proxy"],
+        "faults": [],
+        "commands": ["faultline mcp-proxy-demo --fault process_exit"],
+    },
+    "tool_error_vs_rpc": {
+        "modules": ["faultline.mcp_shim"],
+        "faults": [],
+        "commands": ["faultline mcp-proxy-demo --fault tool_error"],
+    },
+    "max_tool_calls": {
+        "modules": ["faultline.fixture_assert", "faultline.fixture"],
+        "faults": [],
+        "commands": ["faultline assert-fixture"],
+    },
     "stale_claim": {
         "modules": ["faultline.faults", "faultline.targets"],
         "faults": ["stale_claim"],

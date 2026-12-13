@@ -181,6 +181,10 @@ def main(argv: Optional[List[str]] = None) -> int:
             "timeout",
             "truncate",
             "drop_request",
+            "replace",
+            "jitter",
+            "tool_error",
+            "process_exit",
         ],
     )
     p_proxy.add_argument("--match", default="tools/call", help="JSON-RPC method match")
@@ -241,6 +245,10 @@ def main(argv: Optional[List[str]] = None) -> int:
             "timeout",
             "truncate",
             "drop_request",
+            "replace",
+            "jitter",
+            "tool_error",
+            "process_exit",
         ],
     )
 

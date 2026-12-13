@@ -273,6 +273,27 @@ def run_selftest() -> Dict[str, Any]:
     ploss = run_network_toxic_probe(mode="packet_loss")
     add("network_packet_loss", ploss.get("verdict") == FAIL_CLOSED, str(ploss.get("verdict")))
 
+    # 7i) replace / tool_error / max_tool_calls
+    rp = McpStdioShim(fault=McpShimFault(kind="replace", match_method="tools/call"))
+    rp.process_line('{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{}}')
+    rout = rp.process_line('{"jsonrpc":"2.0","id":1,"result":{"x":1}}')
+    add("mcp_replace", bool(rout and "__faultline_replaced" in rout))
+    te = McpStdioShim(fault=McpShimFault(kind="tool_error", match_method="tools/call"))
+    te.process_line('{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{}}')
+    teout = te.process_line('{"jsonrpc":"2.0","id":1,"result":{}}')
+    add(
+        "mcp_tool_error",
+        bool(teout and json.loads(teout).get("result", {}).get("isError") is True),
+    )
+    with tempfile.TemporaryDirectory(prefix="fl-mtc-") as td6:
+        fx2 = DiskFixture(Path(td6))
+        fx2.record_tool_call("write")
+        fx2.record_tool_call("write")
+        mtc = assert_fixture(
+            fx2, [{"type": "max_tool_calls", "id": "m", "tool": "write", "value": 1}]
+        )
+        add("max_tool_calls_rupture", mtc.get("verdict") == SILENT_GREEN)
+
     # 8) Seed stability + diagnose + compare + catalog
     from faultline.catalog import catalog_summary
     from faultline.compare import compare_signatures

@@ -1,5 +1,15 @@
 ﻿# Changelog — DUP Faultline
 
+## 0.2.14
+
+- Triple-auditor vs ChaosMCP MVP fault set:
+  - MCP shim **`replace`** (liar ok payload)
+  - MCP shim **`jitter`** (seed-stable hold)
+  - MCP shim **`tool_error`** (`isError` ≠ JSON-RPC error)
+  - MCP shim **`process_exit`** + proxy kill
+  - Fixture **`max_tool_calls`** assertion + `record_tool_call`
+- Soak / PASS: **not** claimed
+
 ## 0.2.13
 
 - Triple-auditor P0 vs ChaosMCP / mcp-chaos / Toxiproxy:

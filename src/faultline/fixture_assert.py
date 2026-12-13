@@ -108,4 +108,20 @@ def _one(
             return False, "faults_injected needs observed=", UNVERIFIABLE
         held = n >= mn
         return held, f"faults={n} min={mn}", FAIL_CLOSED if held else UNVERIFIABLE
+    if kind in ("max_tool_calls", "tool_call_max"):
+        tool = str(raw.get("tool") or "")
+        max_n = int(raw.get("value") if raw.get("value") is not None else raw.get("max") or 0)
+        calls = snap.get("tool_calls") or {}
+        if raw.get("observed") is not None:
+            observed = int(raw.get("observed"))
+        elif tool:
+            observed = int(calls.get(tool) or 0)
+        else:
+            observed = int(snap.get("total_tool_calls") or 0)
+        held = observed <= max_n
+        return (
+            held,
+            f"tool={tool!r} calls={observed} max={max_n}",
+            FAIL_CLOSED if held else SILENT_GREEN,
+        )
     return False, f"unknown assertion kind {kind!r}", UNVERIFIABLE
