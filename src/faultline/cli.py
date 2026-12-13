@@ -203,6 +203,13 @@ def main(argv: Optional[List[str]] = None) -> int:
             "orphan_late",
             "arg_drift",
             "list_changed",
+            "resources_inconsistency",
+            "prompts_inconsistency",
+            "progress_inject",
+            "cancel_ignore",
+            "duplicate_tool_names",
+            "huge_payload",
+            "malformed_content",
         ],
     )
     p_proxy.add_argument("--match", default="tools/call", help="JSON-RPC method match")
@@ -296,6 +303,13 @@ def main(argv: Optional[List[str]] = None) -> int:
             "orphan_late",
             "arg_drift",
             "list_changed",
+            "resources_inconsistency",
+            "prompts_inconsistency",
+            "progress_inject",
+            "cancel_ignore",
+            "duplicate_tool_names",
+            "huge_payload",
+            "malformed_content",
         ],
     )
     p_proxydemo.add_argument(
@@ -526,6 +540,16 @@ def main(argv: Optional[List[str]] = None) -> int:
         help="Capped CPU hog (litmus spirit; never PASS)",
     )
     p_cpu.add_argument("--duration-ms", type=int, default=50)
+
+    p_ctx = sub.add_parser(
+        "context-friction",
+        help="Tools/list context friction ledger (never %, never PASS)",
+    )
+    p_ctx.add_argument(
+        "source",
+        type=Path,
+        help="JSON file with tools/list result or {tools:[...]}",
+    )
 
     p_fass = sub.add_parser(
         "assert-fixture",
@@ -870,6 +894,32 @@ def main(argv: Optional[List[str]] = None) -> int:
                 '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{}}\n'
             )
             match = "tools/call"
+        elif fault == "resources_inconsistency":
+            client_in = io.StringIO(
+                '{"jsonrpc":"2.0","id":1,"method":"resources/list","params":{}}\n'
+                '{"jsonrpc":"2.0","id":2,"method":"resources/read",'
+                '"params":{"uri":"faultline://ghost"}}\n'
+            )
+            match = "resources/list"
+        elif fault == "prompts_inconsistency":
+            client_in = io.StringIO(
+                '{"jsonrpc":"2.0","id":1,"method":"prompts/list","params":{}}\n'
+                '{"jsonrpc":"2.0","id":2,"method":"prompts/get",'
+                '"params":{"name":"faultline_ghost_prompt"}}\n'
+            )
+            match = "prompts/list"
+        elif fault == "duplicate_tool_names":
+            client_in = io.StringIO(
+                '{"jsonrpc":"2.0","id":1,"method":"tools/list","params":{}}\n'
+            )
+            match = "tools/list"
+        elif fault == "cancel_ignore":
+            client_in = io.StringIO(
+                '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"t"}}\n'
+                '{"jsonrpc":"2.0","method":"notifications/cancelled",'
+                '"params":{"requestId":1}}\n'
+            )
+            match = "tools/call"
         else:
             client_in = io.StringIO(
                 '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{}}\n'
@@ -1148,6 +1198,15 @@ def main(argv: Optional[List[str]] = None) -> int:
         from faultline.cpu_hog import cpu_hog_capped
 
         result = cpu_hog_capped(duration_ms=int(args.duration_ms))
+        _print(result)
+        if result.get("verdict") == "UNVERIFIABLE":
+            return EXIT_CANNOT_PROCEED
+        return EXIT_CLEAN if result.get("ok") else EXIT_CANNOT_PROCEED
+
+    if args.cmd == "context-friction":
+        from faultline.context_friction import measure_context_friction
+
+        result = measure_context_friction(args.source)
         _print(result)
         if result.get("verdict") == "UNVERIFIABLE":
             return EXIT_CANNOT_PROCEED

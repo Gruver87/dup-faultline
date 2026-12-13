@@ -480,6 +480,28 @@ def run_selftest() -> Dict[str, Any]:
     time.sleep(0.02)
     add("plan_max_duration", armer_dur.on_tools_call("z") is None and armer_dur.expired)
 
+    # 7q) 0.2.22 — resources/prompts/progress/cancel/friction
+    from faultline.context_friction import measure_context_friction
+
+    rs = McpStdioShim(
+        fault=McpShimFault(kind="resources_inconsistency", match_method="resources/list")
+    )
+    rs.process_line('{"jsonrpc":"2.0","id":1,"method":"resources/list","params":{}}')
+    rs_list = rs.process_line(
+        '{"jsonrpc":"2.0","id":1,"result":{"resources":[{"uri":"u"}]}}'
+    )
+    add("mcp_resources_list_poison", bool(rs_list and "faultline://ghost" in rs_list))
+    pr = McpStdioShim(
+        fault=McpShimFault(
+            kind="progress_inject", match_method="tools/call", progress_steps=1
+        )
+    )
+    pr.process_line('{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{}}')
+    pr_out = pr.process_line('{"jsonrpc":"2.0","id":1,"result":{"ok":true}}')
+    add("mcp_progress_inject", bool(pr_out and "notifications/progress" in pr_out))
+    cf = measure_context_friction({"tools": [{"name": "t"}]})
+    add("context_friction", cf.get("verdict") == FAIL_CLOSED)
+
     # 8) Seed stability + diagnose + compare + catalog
     from faultline.catalog import catalog_summary
     from faultline.compare import compare_signatures

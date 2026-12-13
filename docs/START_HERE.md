@@ -52,6 +52,11 @@ faultline run --junit .faultline/honesty.xml --portrait .faultline/portrait
 | `disk-fill` | Capped loopback disk pressure (never PASS) |
 | `memory-hog` | Capped process memory pressure (never PASS) |
 | `cpu-hog` | Capped process CPU pressure (never PASS) |
+| `context-friction` | tools/list size/schema hole ledger (never %) |
+| `mcp-proxy-demo --fault resources_inconsistency` | Ghost resource list≠read |
+| `mcp-proxy-demo --fault prompts_inconsistency` | Ghost prompt list≠get |
+| `mcp-proxy-demo --fault progress_inject` | Progress notifications mid-call |
+| `mcp-proxy-demo --fault cancel_ignore` | Cancel swallowed, result lands |
 | `mcp-proxy-demo --fault not_json` | Non-JSON wire garbage |
 | `mcp-proxy-demo --fault orphan_late` | Late orphan after hold |
 | `mcp-proxy-demo --fault arg_drift` | Request arg rename |

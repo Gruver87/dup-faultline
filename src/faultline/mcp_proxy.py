@@ -139,11 +139,13 @@ def _pump_upstream_to_client(
                 continue
             if out.startswith("__FAULTLINE_AFTER_NOTIFY__"):
                 rest = out[len("__FAULTLINE_AFTER_NOTIFY__") :]
-                notif, _, body = rest.partition("\n")
-                if notif:
+                parts = [p for p in rest.split("\n") if p != ""]
+                if not parts:
+                    continue
+                body = parts[-1]
+                for notif in parts[:-1]:
                     _emit(client_out, notif, framed=framed, binary=False)
-                if body:
-                    _emit(client_out, body, framed=framed, binary=False)
+                _emit(client_out, body, framed=framed, binary=False)
                 continue
             if out.startswith("__FAULTLINE_DUP__"):
                 body = out[len("__FAULTLINE_DUP__") :]
@@ -332,6 +334,13 @@ def run_mcp_proxy(
             "wrong_type",
             "orphan_late",
             "list_changed",
+            "resources_inconsistency",
+            "prompts_inconsistency",
+            "progress_inject",
+            "cancel_ignore",
+            "duplicate_tool_names",
+            "huge_payload",
+            "malformed_content",
         )
         and o.method == "(response)"
     )
@@ -366,6 +375,16 @@ def run_mcp_proxy(
     )
     if arg_drift_hits > 0:
         faults_applied += arg_drift_hits
+    plane_ghost_hits = sum(
+        1
+        for o in shim.observations
+        if o.fault_kind
+        in ("resources_inconsistency", "prompts_inconsistency", "cancel_ignore")
+        and o.method != "(response)"
+        and (o.response_emitted or o.fault_kind == "cancel_ignore")
+    )
+    if plane_ghost_hits > 0:
+        faults_applied += plane_ghost_hits
     before_drops = sum(
         1
         for o in shim.observations
@@ -497,11 +516,17 @@ def demo_upstream_echo_once() -> List[str]:
         "'result':{'ok':True,'n':1}}), flush=True)\n"
         "  elif meth=='tools/list':\n"
         "    print(json.dumps({'jsonrpc':'2.0','id':m.get('id'),"
-        "'result':{'tools':[{'name':'real'}]}}), flush=True)\n"
+        "'result':{'tools':[{'name':'real','description':'r'}]}}), flush=True)\n"
         "  elif meth=='initialize':\n"
         "    print(json.dumps({'jsonrpc':'2.0','id':m.get('id'),"
         "'result':{'protocolVersion':'2024-11-05','capabilities':{'tools':{}},"
         "'serverInfo':{'name':'demo','version':'0'}}}), flush=True)\n"
+        "  elif meth=='resources/list':\n"
+        "    print(json.dumps({'jsonrpc':'2.0','id':m.get('id'),"
+        "'result':{'resources':[{'uri':'file://real','name':'real'}]}}), flush=True)\n"
+        "  elif meth=='prompts/list':\n"
+        "    print(json.dumps({'jsonrpc':'2.0','id':m.get('id'),"
+        "'result':{'prompts':[{'name':'real'}]}}), flush=True)\n"
         "  else:\n"
         "    print(json.dumps({'jsonrpc':'2.0','id':m.get('id'),'result':{}}), flush=True)\n"
     )

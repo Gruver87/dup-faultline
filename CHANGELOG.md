@@ -1,6 +1,17 @@
 ﻿# Changelog — DUP Faultline
 
+## 0.2.22
+
+- Triple-auditor (Qwen / DeepSeek / principal) vs mcpfault / chaos-mcp / MCP Test Kitchen:
+  - MCP shim **`resources_inconsistency`** / **`prompts_inconsistency`** (non-tools plane)
+  - MCP shim **`progress_inject`** — `notifications/progress` before result
+  - MCP shim **`cancel_ignore`** — swallow cancel, still deliver result
+  - MCP shim **`duplicate_tool_names`** / **`huge_payload`** / **`malformed_content`**
+  - **`faultline context-friction`** — tools/list hole ledger (never %)
+- Soak / PASS: **not** claimed
+
 ## 0.2.21
+
 
 - Triple-auditor (Qwen / DeepSeek / principal) vs mcpfault / ChaosMCP / litmus:
   - MCP shim **`not_json`** / **`missing_result`** / **`wrong_type`** (malformed wire)

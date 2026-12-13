@@ -291,6 +291,46 @@ EVIDENCE: Dict[str, Dict[str, Any]] = {
         "faults": [],
         "commands": ["faultline plan validate"],
     },
+    "resources_inconsistency": {
+        "modules": ["faultline.mcp_shim"],
+        "faults": [],
+        "commands": ["faultline mcp-proxy-demo --fault resources_inconsistency"],
+    },
+    "prompts_inconsistency": {
+        "modules": ["faultline.mcp_shim"],
+        "faults": [],
+        "commands": ["faultline mcp-proxy-demo --fault prompts_inconsistency"],
+    },
+    "progress_inject": {
+        "modules": ["faultline.mcp_shim"],
+        "faults": [],
+        "commands": ["faultline mcp-proxy-demo --fault progress_inject"],
+    },
+    "cancel_ignore": {
+        "modules": ["faultline.mcp_shim"],
+        "faults": [],
+        "commands": ["faultline mcp-proxy-demo --fault cancel_ignore"],
+    },
+    "duplicate_tool_names": {
+        "modules": ["faultline.mcp_shim"],
+        "faults": [],
+        "commands": ["faultline mcp-proxy-demo --fault duplicate_tool_names"],
+    },
+    "huge_payload": {
+        "modules": ["faultline.mcp_shim"],
+        "faults": [],
+        "commands": ["faultline mcp-proxy-demo --fault huge_payload"],
+    },
+    "malformed_content": {
+        "modules": ["faultline.mcp_shim"],
+        "faults": [],
+        "commands": ["faultline mcp-proxy-demo --fault malformed_content"],
+    },
+    "context_friction": {
+        "modules": ["faultline.context_friction"],
+        "faults": [],
+        "commands": ["faultline context-friction"],
+    },
     "stale_claim": {
         "modules": ["faultline.faults", "faultline.targets"],
         "faults": ["stale_claim"],

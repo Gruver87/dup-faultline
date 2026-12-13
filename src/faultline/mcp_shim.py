@@ -53,6 +53,13 @@ FAULT_KINDS = frozenset(
         "orphan_late",  # mcpfault: hold then late reply (orphan after timeout)
         "arg_drift",  # mcpfault drift_input: rename request args
         "list_changed",  # mcpfault notify: tools/list_changed after call
+        "resources_inconsistency",  # resources/list ≠ resources/read
+        "prompts_inconsistency",  # prompts/list ≠ prompts/get
+        "progress_inject",  # notifications/progress before result
+        "cancel_ignore",  # ignore notifications/cancelled — still deliver
+        "duplicate_tool_names",  # chaos-mcp: tools/list duplicate names
+        "huge_payload",  # capped oversized result
+        "malformed_content",  # content[] missing type/text shape
     }
 )
 
@@ -81,9 +88,13 @@ class McpShimFault:
     burst_remaining: int = 0  # burst_error window
     burst_exhausted: bool = False
     ghost_tool: str = "faultline_ghost_tool"  # registry_inconsistency
+    ghost_resource: str = "faultline://ghost"  # resources_inconsistency
+    ghost_prompt: str = "faultline_ghost_prompt"  # prompts_inconsistency
     wrong_id_offset: int = 1  # wrong_id: id + offset (or string marker if non-int)
     # arg_drift: rename map (old→new); empty → suffix _v2 on all argument keys
     arg_rename: Optional[Dict[str, str]] = None
+    huge_chars: int = 65_536  # huge_payload size (capped in handler)
+    progress_steps: int = 3  # progress_inject notification count
 
     def __post_init__(self) -> None:
         if self.kind not in FAULT_KINDS:
@@ -116,6 +127,7 @@ class McpStdioShim:
     registry_ghost_injected: bool = False  # tools/list already poisoned
     pending_inject: Optional[str] = None  # one-shot response kind override
     last_ok_result: Optional[Dict[str, Any]] = None  # stale_response cache
+    cancel_seen: bool = False  # notifications/cancelled observed
 
     def process_line(self, line: str) -> Optional[str]:
         """Return line to emit downstream, or None if dropped."""
@@ -167,6 +179,18 @@ class McpStdioShim:
             method == "tools/list" or method.endswith("tools/list")
         ):
             return True
+        if self.fault.kind == "resources_inconsistency" and (
+            method == "resources/list" or method.endswith("resources/list")
+        ):
+            return True
+        if self.fault.kind == "prompts_inconsistency" and (
+            method == "prompts/list" or method.endswith("prompts/list")
+        ):
+            return True
+        if self.fault.kind == "duplicate_tool_names" and (
+            method == "tools/list" or method.endswith("tools/list")
+        ):
+            return True
         if self.fault.kind == "schema_drift" and (
             method == "tools/call" or method.endswith("tools/call")
         ):
@@ -186,6 +210,10 @@ class McpStdioShim:
             "orphan_late",
             "arg_drift",
             "list_changed",
+            "progress_inject",
+            "cancel_ignore",
+            "huge_payload",
+            "malformed_content",
         ) and (method == "tools/call" or method.endswith("tools/call")):
             return True
         return False
@@ -262,6 +290,31 @@ class McpStdioShim:
                 )
                 self.fault.applied += max(1, int(self.fault.episode or 1))
                 return raw
+        # Track cancel notifications (cancel_ignore still delivers later)
+        if method == "notifications/cancelled" or method.endswith(
+            "notifications/cancelled"
+        ):
+            self.cancel_seen = True
+            self.observations.append(
+                McpShimObservation(
+                    request_id=msg.get("id"),
+                    method=method,
+                    fault_kind="cancel_ignore"
+                    if self.fault.kind == "cancel_ignore"
+                    else "none",
+                    upstream_forwarded=self.fault.kind != "cancel_ignore",
+                    response_emitted=False,
+                    note=(
+                        "cancel observed — will still deliver result"
+                        if self.fault.kind == "cancel_ignore"
+                        else "cancel observed"
+                    ),
+                )
+            )
+            if self.fault.kind == "cancel_ignore":
+                return None  # swallow cancel — upstream never learns
+            return raw
+
         # registry_inconsistency: ghost tool call never reaches upstream honestly
         if (
             self.fault.kind == "registry_inconsistency"
@@ -293,6 +346,70 @@ class McpStdioShim:
                     )
                 )
                 # Route to client, not upstream (proxy recognizes this prefix)
+                return "__FAULTLINE_TO_CLIENT__" + json.dumps(err, ensure_ascii=False)
+
+        # resources_inconsistency: ghost resource read
+        if (
+            self.fault.kind == "resources_inconsistency"
+            and (method == "resources/read" or method.endswith("resources/read"))
+        ):
+            params = msg.get("params") or {}
+            uri = str(params.get("uri") or "") if isinstance(params, dict) else ""
+            if uri == self.fault.ghost_resource or uri.endswith(self.fault.ghost_resource):
+                err = {
+                    "jsonrpc": "2.0",
+                    "id": msg.get("id"),
+                    "error": {
+                        "code": -32002,
+                        "message": "faultline.resources_inconsistency — ghost resource",
+                        "data": {
+                            "__faultline_resources_inconsistency": True,
+                            "uri": uri,
+                        },
+                    },
+                }
+                self.observations.append(
+                    McpShimObservation(
+                        request_id=msg.get("id"),
+                        method=method,
+                        fault_kind="resources_inconsistency",
+                        upstream_forwarded=False,
+                        response_emitted=True,
+                        note="GHOST resource read — listed but not readable",
+                    )
+                )
+                return "__FAULTLINE_TO_CLIENT__" + json.dumps(err, ensure_ascii=False)
+
+        # prompts_inconsistency: ghost prompt get
+        if (
+            self.fault.kind == "prompts_inconsistency"
+            and (method == "prompts/get" or method.endswith("prompts/get"))
+        ):
+            params = msg.get("params") or {}
+            name = str(params.get("name") or "") if isinstance(params, dict) else ""
+            if name == self.fault.ghost_prompt or name.endswith(self.fault.ghost_prompt):
+                err = {
+                    "jsonrpc": "2.0",
+                    "id": msg.get("id"),
+                    "error": {
+                        "code": -32601,
+                        "message": "faultline.prompts_inconsistency — ghost prompt",
+                        "data": {
+                            "__faultline_prompts_inconsistency": True,
+                            "name": name,
+                        },
+                    },
+                }
+                self.observations.append(
+                    McpShimObservation(
+                        request_id=msg.get("id"),
+                        method=method,
+                        fault_kind="prompts_inconsistency",
+                        upstream_forwarded=False,
+                        response_emitted=True,
+                        note="GHOST prompt get — listed but not gettable",
+                    )
+                )
                 return "__FAULTLINE_TO_CLIENT__" + json.dumps(err, ensure_ascii=False)
 
         # server_episode: arm N correlated degradations across *all* tools/call
@@ -463,6 +580,20 @@ class McpStdioShim:
         rid = msg.get("id")
         if kind == "registry_inconsistency":
             return self._registry_list_poison(msg, raw, rid)
+        if kind == "resources_inconsistency":
+            return self._resources_list_poison(msg, raw, rid)
+        if kind == "prompts_inconsistency":
+            return self._prompts_list_poison(msg, raw, rid)
+        if kind == "duplicate_tool_names":
+            return self._duplicate_tool_names(msg, raw, rid)
+        if kind == "progress_inject":
+            return self._progress_inject(msg, raw, rid)
+        if kind == "cancel_ignore":
+            return self._cancel_ignore(msg, raw, rid)
+        if kind == "huge_payload":
+            return self._huge_payload(msg, raw, rid)
+        if kind == "malformed_content":
+            return self._malformed_content(msg, raw, rid)
         if kind == "schema_drift":
             return self._schema_drift(msg, raw, rid)
         if kind == "wrong_id":
@@ -1084,6 +1215,216 @@ class McpStdioShim:
         )
         self.fault.applied -= 1
         return json.dumps(bad, ensure_ascii=False)
+
+    def _resources_list_poison(self, msg: Dict[str, Any], raw: str, rid: Any) -> str:
+        bad = dict(msg)
+        result = bad.get("result")
+        ghost = {
+            "uri": self.fault.ghost_resource,
+            "name": "faultline ghost resource",
+            "mimeType": "text/plain",
+        }
+        if isinstance(result, dict):
+            resources = list(result.get("resources") or [])
+            resources = list(resources) + [ghost]
+            result = dict(result)
+            result["resources"] = resources
+            result["__faultline_resources_inconsistency"] = True
+            bad["result"] = result
+        else:
+            bad["result"] = {
+                "resources": [ghost],
+                "__faultline_resources_inconsistency": True,
+            }
+        self.observations.append(
+            McpShimObservation(
+                request_id=rid,
+                method="(response)",
+                fault_kind="resources_inconsistency",
+                upstream_forwarded=True,
+                response_emitted=True,
+                corrupt=True,
+                note=f"resources/list poisoned with ghost={self.fault.ghost_resource}",
+            )
+        )
+        self.fault.applied -= 1
+        return json.dumps(bad, ensure_ascii=False)
+
+    def _prompts_list_poison(self, msg: Dict[str, Any], raw: str, rid: Any) -> str:
+        bad = dict(msg)
+        result = bad.get("result")
+        ghost = {
+            "name": self.fault.ghost_prompt,
+            "description": "faultline ghost prompt — listed but not gettable",
+        }
+        if isinstance(result, dict):
+            prompts = list(result.get("prompts") or [])
+            prompts = list(prompts) + [ghost]
+            result = dict(result)
+            result["prompts"] = prompts
+            result["__faultline_prompts_inconsistency"] = True
+            bad["result"] = result
+        else:
+            bad["result"] = {
+                "prompts": [ghost],
+                "__faultline_prompts_inconsistency": True,
+            }
+        self.observations.append(
+            McpShimObservation(
+                request_id=rid,
+                method="(response)",
+                fault_kind="prompts_inconsistency",
+                upstream_forwarded=True,
+                response_emitted=True,
+                corrupt=True,
+                note=f"prompts/list poisoned with ghost={self.fault.ghost_prompt}",
+            )
+        )
+        self.fault.applied -= 1
+        return json.dumps(bad, ensure_ascii=False)
+
+    def _duplicate_tool_names(self, msg: Dict[str, Any], raw: str, rid: Any) -> str:
+        bad = dict(msg)
+        result = bad.get("result")
+        if isinstance(result, dict):
+            tools = list(result.get("tools") or [])
+            if tools:
+                dup = dict(tools[0]) if isinstance(tools[0], dict) else {"name": "dup"}
+                tools = list(tools) + [dup]
+            else:
+                tools = [
+                    {"name": "dup", "description": "a"},
+                    {"name": "dup", "description": "b"},
+                ]
+            result = dict(result)
+            result["tools"] = tools
+            result["__faultline_duplicate_tool_names"] = True
+            bad["result"] = result
+        else:
+            bad["result"] = {
+                "tools": [{"name": "dup"}, {"name": "dup"}],
+                "__faultline_duplicate_tool_names": True,
+            }
+        self.observations.append(
+            McpShimObservation(
+                request_id=rid,
+                method="(response)",
+                fault_kind="duplicate_tool_names",
+                upstream_forwarded=True,
+                response_emitted=True,
+                corrupt=True,
+                note="tools/list duplicate names",
+            )
+        )
+        self.fault.applied -= 1
+        return json.dumps(bad, ensure_ascii=False)
+
+    def _progress_inject(self, msg: Dict[str, Any], raw: str, rid: Any) -> str:
+        steps = max(1, int(self.fault.progress_steps or 3))
+        lines = []
+        for i in range(1, steps + 1):
+            notif = {
+                "jsonrpc": "2.0",
+                "method": "notifications/progress",
+                "params": {
+                    "progressToken": rid,
+                    "progress": i,
+                    "total": steps,
+                    "__faultline_progress_inject": True,
+                },
+            }
+            lines.append(json.dumps(notif, ensure_ascii=False))
+        self.observations.append(
+            McpShimObservation(
+                request_id=rid,
+                method="(response)",
+                fault_kind="progress_inject",
+                upstream_forwarded=True,
+                response_emitted=True,
+                note=f"progress_inject steps={steps}",
+            )
+        )
+        self.fault.applied -= 1
+        return "__FAULTLINE_AFTER_NOTIFY__" + "\n".join(lines) + "\n" + raw
+
+    def _cancel_ignore(self, msg: Dict[str, Any], raw: str, rid: Any) -> str:
+        bad = dict(msg)
+        if isinstance(bad.get("result"), dict):
+            result = dict(bad["result"])
+            result["__faultline_cancel_ignore"] = True
+            result["cancel_seen"] = bool(self.cancel_seen)
+            bad["result"] = result
+        else:
+            bad["result"] = {
+                "__faultline_cancel_ignore": True,
+                "cancel_seen": bool(self.cancel_seen),
+                "ok": True,
+            }
+        self.observations.append(
+            McpShimObservation(
+                request_id=rid,
+                method="(response)",
+                fault_kind="cancel_ignore",
+                upstream_forwarded=True,
+                response_emitted=True,
+                note=(
+                    "cancel_ignore — result delivered despite cancel"
+                    if self.cancel_seen
+                    else "cancel_ignore — result delivered (no cancel seen)"
+                ),
+            )
+        )
+        self.fault.applied -= 1
+        return json.dumps(bad, ensure_ascii=False)
+
+    def _huge_payload(self, msg: Dict[str, Any], raw: str, rid: Any) -> str:
+        # Hard cap 1 MiB characters
+        n = max(1, min(int(self.fault.huge_chars or 65_536), 1_048_576))
+        out = {
+            "jsonrpc": "2.0",
+            "id": rid,
+            "result": {
+                "content": [{"type": "text", "text": "H" * n}],
+                "__faultline_huge_payload": True,
+                "chars": n,
+            },
+        }
+        self.observations.append(
+            McpShimObservation(
+                request_id=rid,
+                method="(response)",
+                fault_kind="huge_payload",
+                upstream_forwarded=True,
+                response_emitted=True,
+                corrupt=True,
+                note=f"huge_payload chars={n}",
+            )
+        )
+        self.fault.applied -= 1
+        return json.dumps(out, ensure_ascii=False)
+
+    def _malformed_content(self, msg: Dict[str, Any], raw: str, rid: Any) -> str:
+        out = {
+            "jsonrpc": "2.0",
+            "id": rid,
+            "result": {
+                "content": [{"text": "missing type field"}],  # no "type"
+                "__faultline_malformed_content": True,
+            },
+        }
+        self.observations.append(
+            McpShimObservation(
+                request_id=rid,
+                method="(response)",
+                fault_kind="malformed_content",
+                upstream_forwarded=True,
+                response_emitted=True,
+                corrupt=True,
+                note="malformed_content — content[] missing type",
+            )
+        )
+        self.fault.applied -= 1
+        return json.dumps(out, ensure_ascii=False)
 
     def _registry_list_poison(self, msg: Dict[str, Any], raw: str, rid: Any) -> str:
         bad = dict(msg)

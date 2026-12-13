@@ -50,6 +50,13 @@ ALLOWED_INJECT = frozenset(
         "orphan_late",
         "arg_drift",
         "list_changed",
+        "resources_inconsistency",
+        "prompts_inconsistency",
+        "progress_inject",
+        "cancel_ignore",
+        "duplicate_tool_names",
+        "huge_payload",
+        "malformed_content",
     }
 )
 

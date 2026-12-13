@@ -104,6 +104,7 @@ P0 closed in 0.2.18: reverse-GET Streamable-HTTP to real loopback upstream + eve
 P0/P1 closed in 0.2.19: server_episode, registry_inconsistency, plan probability/priority, Last-Event-ID + session DELETE, shim schema_drift, capped disk-fill.  
 P0/P1 closed in 0.2.20: wrong_id, burst_error, init_poison, stale_response, null_result, plan regex, capped memory-hog.  
 P0/P1 closed in 0.2.21: not_json/missing_result/wrong_type, orphan_late, arg_drift, list_changed, plan max_duration_ms, capped cpu-hog.  
+P0/P1 closed in 0.2.22: resources/prompts inconsistency, progress_inject, cancel_ignore, duplicate/huge/malformed content, context-friction.  
 Still open (P2): multi-hop non-loopback upstream (refused by design).
 
 ---
