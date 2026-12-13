@@ -1,0 +1,12 @@
+schema = "faultline.scenario.v1"
+targets = ["roomba_doctor"]
+faults = ["baseline", "timeout", "disk_full", "banned_vocab"]
+include_baseline = true
+with_network_toxic = false
+note = "Live Agent Roomba doctor via CommandTarget — never PASS. Roomba has no FAULTLINE_INJECT hook → under-fault cells expected UNVERIFIABLE (honest), not painted FAIL_CLOSED."
+
+[[command_targets]]
+name = "roomba_doctor"
+argv = ["python", "D:/DUP_Projects/dup-faultline/examples/family_honesty_probe.py"]
+timeout_sec = 90
+env = { FAMILY_PRODUCT = "roomba" }

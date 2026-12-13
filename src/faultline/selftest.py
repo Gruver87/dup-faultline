@@ -867,6 +867,12 @@ def run_selftest() -> Dict[str, Any]:
     cat = catalog_summary()
     add("catalog_nonempty", int(cat.get("entries") or 0) >= 8, str(cat.get("entries")))
 
+    from faultline.dashboard.server import inspect_project, STATIC_DIR
+
+    add("console_static", (STATIC_DIR / "index.html").is_file())
+    _inv = inspect_project("")
+    add("console_inspect_empty", _inv.get("ok") is False)
+
     failed = [c for c in checks if not c["ok"]]
     return {
         "ok": len(failed) == 0,

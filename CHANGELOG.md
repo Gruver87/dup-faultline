@@ -1,5 +1,30 @@
 ﻿# Changelog — DUP Faultline
 
+## 0.2.33
+
+- Honesty Console: **Stop terminates the child suite process** (not a cooperative flag). Partial artifacts may remain; not PASS.
+- Live `git clone` path (`git_clone`) + tests: real local clone and optional GitHub HTTPS (skip if offline).
+- Workspace chips: portable roots (`~/Desktop/DUP_Projects`, `~/DUP_Projects`, `D:\DUP_Projects`) plus `FAULTLINE_PROJECT_ROOTS` — no hardcoded username.
+- Monitor / Portrait iframes follow console light/dark via `?theme=`.
+- Console screenshots (RU / EN) in `docs/console/`.
+- Soak / PASS: **not** claimed.
+
+## 0.2.32
+
+- **Honesty Console** (`faultline ui` / `faultline-ui`) — localhost pulpit:
+  Open folder (native dialog fills the real path), workspace chips, recents, scenario select,
+  RU/EN, dark/light/system, regular/compact density, run studio (targets × faults),
+  scan / demo / suite, Monitor + Portrait, catalog, doctor, diagnose/explain, artifacts.
+  GitHub https URL → local `git clone` under `~/.faultline/console/clones`,
+  delete this temp copy, wipe console cache (never deletes DUP_Projects).
+  Scratch map (`docs/SCRATCH.md`, console tab): `%TEMP%\faultline-*` vs `~\.faultline\console`.
+  Console chrome: world clocks (LOC/UTC/NY/LON) + RU/EN/ES/PT/DE (engine explain still ru|en).
+  Console **How-to** tab + `docs/CONSOLE.md` (what to click, what each control does).
+  Console follow-up from triple audit: Stop/cancel job, ES/PT/DE engine-note, mocked git clone test,
+  inspect rglob cap, load_last does not rewrite last, `FAULTLINE_PROJECT_ROOTS`.
+  Same engine as CLI. Never PASS. Port `127.0.0.1:8797`.
+- Soak / PASS: **not** claimed
+
 ## 0.2.31
 
 - **MCP TDQS enrich** (`faultline.mcp_tdqs`) — Presenter-grade tool prose

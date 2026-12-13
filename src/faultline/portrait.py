@@ -285,6 +285,8 @@ def export_portrait_html(suite: Dict[str, Any], *, lang: str = "en") -> str:
     css = """
 :root { --bg:#12141a; --fg:#e8e6e1; --muted:#8a8790; --bedrock:#3d5a4c;
         --rupture:#c45c26; --fog:#5c5a66; --void:#2a2c34; --line:#2e313a; }
+html[data-theme="light"] { --bg:#f3efe6; --fg:#1b1d22; --muted:#5c5860; --bedrock:#0d7a4a;
+        --rupture:#c42348; --fog:#8a6200; --void:#fffdf8; --line:#d8d2c6; }
 * { box-sizing: border-box; }
 body { margin:0; font:15px/1.45 "Segoe UI", system-ui, sans-serif;
        background:var(--bg); color:var(--fg); }
@@ -384,6 +386,14 @@ ul { padding-left:1.2rem; }
     offline HTML · no telemetry
   </footer>
 </main>
+<script>
+(function(){{
+  try {{
+    var t = new URLSearchParams(location.search).get("theme");
+    if (t === "light" || t === "dark") document.documentElement.setAttribute("data-theme", t);
+  }} catch (e) {{}}
+}})();
+</script>
 </body>
 </html>
 """

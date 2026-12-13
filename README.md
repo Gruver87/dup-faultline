@@ -6,7 +6,7 @@
   </a>
 </p>
 
-**Version:** 0.2.31 · **Org:** [DUP Labs](https://github.com/Gruver87) · **Author:** Uladzimir Dabranski
+**Version:** 0.2.33 · **Org:** [DUP Labs](https://github.com/Gruver87) · **Author:** Uladzimir Dabranski
 
 [![ci](https://github.com/Gruver87/dup-faultline/actions/workflows/ci.yml/badge.svg)](https://github.com/Gruver87/dup-faultline/actions/workflows/ci.yml)
 [![PyPI](https://img.shields.io/pypi/v/dup-faultline.svg)](https://pypi.org/project/dup-faultline/)
@@ -34,7 +34,7 @@ DUP Labs products refuse silent green. Faultline makes that refuse **measurable*
 
 A family with empty / SILENT_GREEN cells is **not** certified. Observed matrix ≠ audit ≠ 48h soak.
 
-## What’s new (0.2.0 → 0.2.31)
+## What’s new (0.2.0 → 0.2.33)
 
 Original code and product goal (honesty seismograph: `SILENT_GREEN` vs `FAIL_CLOSED`). The table maps **prior art** in industry chaos / MCP tooling to what Faultline re-implements from scratch with a stricter honesty twist — not a fork of those projects.
 
@@ -54,6 +54,19 @@ Hybrid: **Python orchestration** + optional **Rust** hash hotpath. Network/MCP s
 
 ```powershell
 pip install -e ".[dev]"
+faultline ui
+# → http://127.0.0.1:8797/  paste a project folder → Scan → Demo / Run suite
+```
+
+Honesty Console (localhost only). Green is **FAIL_CLOSED**, not PASS. `ready` is always false.
+
+| Русский | English |
+|---------|---------|
+| ![пульт RU](docs/console/console-ru.png) | ![console EN](docs/console/console-en.png) |
+
+CLI (same engine):
+
+```powershell
 faultline audit
 faultline mcp-proxy-demo --fault drop
 faultline catalog

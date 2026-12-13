@@ -1,0 +1,891 @@
+<!DOCTYPE html>
+<html lang="ru" data-theme="dark" data-density="regular">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Faultline · Honesty Console __FAULTLINE_VERSION__</title>
+  <meta name="faultline-token" content="__FAULTLINE_TOKEN__" />
+  <meta name="color-scheme" content="dark light" />
+  <style>
+    :root {
+      --bg: #12141a; --fg: #e8e6e1; --muted: #8a8790; --line: #2a2d36;
+      --panel: #1a1d26; --input: #0e1016; --btn: #2a2f3a;
+      --sg: #ff5c7a; --fc: #3dffa8; --fog: #f0c14a; --inj: #6eb6ff;
+      --font: "Segoe UI", system-ui, sans-serif;
+      --chip: #141820;
+    }
+    html[data-theme="light"] {
+      --bg: #f3efe6; --fg: #1b1d22; --muted: #5c5860; --line: #d8d2c6;
+      --panel: #fffdf8; --input: #fff; --btn: #e7e1d4;
+      --sg: #c42348; --fc: #0d7a4a; --fog: #8a6200; --inj: #1565c0;
+      --chip: #fff;
+    }
+    @media (prefers-color-scheme: light) {
+      html[data-theme="system"] {
+        --bg: #f3efe6; --fg: #1b1d22; --muted: #5c5860; --line: #d8d2c6;
+        --panel: #fffdf8; --input: #fff; --btn: #e7e1d4;
+        --sg: #c42348; --fc: #0d7a4a; --fog: #8a6200; --inj: #1565c0;
+        --chip: #fff;
+      }
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; font-family: var(--font); background: var(--bg); color: var(--fg); }
+    html[data-density="compact"] body { font-size: 14px; }
+    header {
+      padding: 1.05rem 1.4rem .7rem; border-bottom: 1px solid var(--line);
+      display: flex; flex-wrap: wrap; justify-content: space-between; gap: 1rem; align-items: flex-start;
+    }
+    h1 { margin: 0 0 .2rem; font-size: 1.25rem; font-weight: 650; }
+    .sub { color: var(--muted); font-size: .88rem; max-width: 46rem; }
+    .badge { color: var(--sg); font-size: .72rem; letter-spacing: .08em; font-weight: 700; }
+    .chrome { display: flex; flex-wrap: wrap; gap: .4rem; align-items: center; }
+    .seg { display: inline-flex; gap: 2px; border: 1px solid var(--line); border-radius: 8px; padding: 2px; }
+    .seg button { padding: .35rem .55rem; font-size: .78rem; font-weight: 700; background: transparent; color: var(--muted); }
+    .seg button.on { background: var(--inj); color: #041018; }
+    html[data-theme="light"] .seg button.on { color: #fff; }
+    main { padding: 1rem 1.4rem 2rem; display: grid; gap: .9rem; }
+    .row { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; }
+    input[type=text], select {
+      flex: 1; min-width: 14rem; background: var(--input); color: var(--fg);
+      border: 1px solid var(--line); border-radius: 8px; padding: .55rem .7rem; font: inherit;
+    }
+    button {
+      border: 0; border-radius: 8px; padding: .5rem .85rem; font: inherit; cursor: pointer;
+      background: var(--btn); color: var(--fg);
+    }
+    button.primary { background: var(--inj); color: #041018; font-weight: 650; }
+    button.ok { background: var(--fc); color: #062416; font-weight: 650; }
+    button.danger { background: #5a2230; color: #ffd6de; }
+    html[data-theme="light"] button.danger { background: #f3d0d6; color: #6b1024; }
+    .path-read { font-family: ui-monospace, Consolas, monospace; font-size: .82rem; color: var(--inj); word-break: break-all; }
+    .chips { display: flex; flex-wrap: wrap; gap: .4rem; max-height: 7.2rem; overflow: auto; }
+    .chip {
+      border: 1px solid var(--line); background: var(--chip); color: var(--fg);
+      border-radius: 999px; padding: .25rem .7rem; font-size: .8rem; cursor: pointer;
+    }
+    .chip.active { border-color: var(--inj); color: var(--inj); }
+    .pick { display: flex; flex-wrap: wrap; gap: .35rem .7rem; font-size: .82rem; }
+    .pick label { display: inline-flex; gap: .3rem; align-items: center; color: var(--muted); }
+    .tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: .6rem; }
+    .tile { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: .85rem 1rem; }
+    .tile .k { color: var(--muted); font-size: .75rem; }
+    .tile .v { font-size: 1.4rem; font-weight: 700; margin-top: .15rem; }
+    .tile.sg { border-color: #5a2230; } .tile.fc { border-color: #1d4a38; }
+    html[data-theme="light"] .tile.sg { border-color: #f0b4c0; }
+    html[data-theme="light"] .tile.fc { border-color: #9ad4b8; }
+    .tabs { display: flex; flex-wrap: wrap; gap: .35rem; border-bottom: 1px solid var(--line); padding-bottom: .45rem; }
+    .tabs button { background: transparent; border: 1px solid transparent; color: var(--muted); }
+    .tabs button.on { color: var(--fg); border-color: var(--line); background: var(--panel); }
+    .pane { display: none; }
+    .pane.on { display: block; }
+    section { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 1rem; }
+    h2 { margin: 0 0 .6rem; font-size: 1rem; }
+    pre, #log, #inspect, #doctor, #diag, #explain, #about {
+      white-space: pre-wrap; font-size: .82rem; color: var(--muted); max-height: 320px; overflow: auto; margin: 0;
+    }
+    iframe { width: 100%; min-height: 560px; border: 1px solid var(--line); border-radius: 10px; background: var(--input); }
+    .err { color: var(--sg); }
+    .okmsg { color: var(--fc); }
+    table { width: 100%; border-collapse: collapse; font-size: .85rem; }
+    th, td { text-align: left; padding: .35rem .45rem; border-bottom: 1px solid var(--line); }
+    th { color: var(--muted); font-weight: 600; }
+    .hint { color: var(--muted); font-size: .82rem; margin: 0 0 .5rem; }
+    .facts { display: flex; flex-wrap: wrap; gap: .8rem; font-size: .85rem; color: var(--muted); }
+    .facts b { color: var(--fg); font-weight: 600; }
+    a { color: var(--inj); }
+    kbd { border: 1px solid var(--line); border-radius: 4px; padding: 0 .3rem; font-size: .78rem; }
+    .worldclock {
+      display: flex; flex-wrap: wrap; gap: .75rem 1rem; margin-top: .45rem;
+      font-size: .78rem; color: var(--muted); font-variant-numeric: tabular-nums;
+    }
+    .worldclock b { color: var(--fg); font-weight: 650; margin-right: .28rem; letter-spacing: .04em; }
+    .worldclock time { font-family: ui-monospace, Consolas, monospace; color: var(--inj); }
+    #helpSteps { margin: 0 0 1rem; padding-left: 1.2rem; color: var(--fg); }
+    #helpSteps li { margin: .35rem 0; }
+  </style>
+</head>
+<body>
+  <header>
+    <div>
+      <div class="badge">DUP · NEVER PASS</div>
+      <h1 data-i18n="title">Faultline · пульт честности</h1>
+      <p class="sub" data-i18n="sub">Открой папку — путь виден. Скан, демо/suite, монитор, портрет, каталог, doctor, разбор. Зелёное — FAIL_CLOSED, не PASS.</p>
+      <div class="worldclock" id="worldclock" aria-label="World time">
+        <span data-tz="local"><b>LOC</b><time></time></span>
+        <span data-tz="UTC"><b>UTC</b><time></time></span>
+        <span data-tz="America/New_York"><b>NY</b><time></time></span>
+        <span data-tz="Europe/London"><b>LON</b><time></time></span>
+      </div>
+    </div>
+    <div class="chrome">
+      <div class="seg" role="group" aria-label="Language">
+        <button type="button" data-lang="ru">RU</button>
+        <button type="button" data-lang="en">EN</button>
+        <button type="button" data-lang="es">ES</button>
+        <button type="button" data-lang="pt">PT</button>
+        <button type="button" data-lang="de">DE</button>
+      </div>
+      <p class="hint" id="engineNote" hidden></p>
+      <div class="seg" role="group" aria-label="Theme">
+        <button type="button" id="thDark" data-theme-set="dark" data-i18n="th_dark">Тёмная</button>
+        <button type="button" id="thLight" data-theme-set="light" data-i18n="th_light">Светлая</button>
+        <button type="button" id="thSys" data-theme-set="system" data-i18n="th_sys">Система</button>
+      </div>
+      <div class="seg" role="group" aria-label="Density">
+        <button type="button" id="denReg" data-den="regular" data-i18n="den_reg">Обычная</button>
+        <button type="button" id="denCmp" data-den="compact" data-i18n="den_cmp">Компакт</button>
+      </div>
+    </div>
+  </header>
+  <main>
+    <section>
+      <h2 data-i18n="sec_project">Проект</h2>
+      <p class="hint" data-i18n="hint_open">Браузер не отдаёт D:\…. «Открыть» — системный диалог на машине, где крутится Faultline.</p>
+      <div class="row">
+        <input id="path" type="text" data-i18n-placeholder="ph_path" placeholder="путь после «Открыть» или чипа" autocomplete="off" />
+        <button id="btnOpen" class="primary" data-i18n="btn_open">Открыть…</button>
+        <button id="btnCopy" data-i18n="btn_copy">Копировать путь</button>
+        <button id="btnScan" data-i18n="btn_scan">Сканировать</button>
+      </div>
+      <div class="row">
+        <input id="ghurl" type="text" data-i18n-placeholder="ph_gh" placeholder="https://github.com/owner/repo" autocomplete="off" />
+        <button id="btnClone" class="primary" data-i18n="btn_clone">Clone во временную</button>
+        <button id="btnDelTemp" class="danger" data-i18n="btn_del_temp" disabled>Удалить эту копию</button>
+        <button id="btnPurge" data-i18n="btn_purge">Очистить кэш пульта</button>
+      </div>
+      <p class="hint" id="cacheLine"></p>
+      <p class="path-read" id="pathShown" data-i18n="path_none">путь не выбран</p>
+      <div class="facts" id="facts"></div>
+      <p class="hint" style="margin-top:.7rem" data-i18n="hint_recent">Недавние</p>
+      <div class="chips" id="recents"></div>
+      <p class="hint" data-i18n="hint_chips">Быстрый выбор из DUP_Projects</p>
+      <div class="chips" id="chips"></div>
+      <div class="row" style="margin-top:.7rem">
+        <select id="scenario" title="scenario">
+          <option value="" data-i18n="sc_auto">сценарий: авто</option>
+        </select>
+        <button id="btnValidate" data-i18n="btn_validate">Проверить сценарий</button>
+        <button id="btnInit" class="danger" data-i18n="btn_init">Init .faultline</button>
+      </div>
+    </section>
+
+    <section>
+      <h2 data-i18n="sec_studio">Студия прогона</h2>
+      <p class="hint" data-i18n="hint_studio">Как Chaos Studio у Litmus: цели × ловушки. Демо — фикстуры. Suite — сценарий или отмеченные чекбоксы. Не resiliency score и не PASS.</p>
+      <div class="pick" id="pickT"></div>
+      <div class="pick" id="pickF" style="margin-top:.4rem"></div>
+      <div class="row" style="margin-top:.7rem">
+        <button id="btnDemo" class="primary" data-i18n="btn_demo">Демо-прогон</button>
+        <button id="btnRun" class="ok" data-i18n="btn_run">Прогнать suite</button>
+        <button id="btnStop" class="danger" data-i18n="btn_stop">Стоп</button>
+        <button id="btnDiagnose" data-i18n="btn_diag">Разбор</button>
+        <button id="btnExplain" data-i18n="btn_explain">Объяснить</button>
+      </div>
+    </section>
+
+    <div class="tiles">
+      <div class="tile sg"><div class="k" data-i18n="t_sg">РАЗРЫВ · SILENT_GREEN</div><div class="v" id="tSg">—</div></div>
+      <div class="tile fc"><div class="k" data-i18n="t_fc">СКАЛА · FAIL_CLOSED</div><div class="v" id="tFc">—</div></div>
+      <div class="tile"><div class="k" data-i18n="t_uv">ТУМАН · UNVERIFIABLE</div><div class="v" id="tUv">—</div></div>
+      <div class="tile"><div class="k" data-i18n="t_cells">ЯЧЕЙКИ</div><div class="v" id="tCells">—</div></div>
+    </div>
+
+    <div class="tabs" role="tablist">
+      <button class="on" data-tab="help" data-i18n="tab_help">Инструкция</button>
+      <button data-tab="status" data-i18n="tab_status">Статус</button>
+      <button data-tab="inspect" data-i18n="tab_inv">Инвентарь</button>
+      <button data-tab="monitor" data-i18n="tab_mon">Монитор</button>
+      <button data-tab="portrait" data-i18n="tab_port">Портрет</button>
+      <button data-tab="catalog" data-i18n="tab_cat">Каталог</button>
+      <button data-tab="doctor" data-i18n="tab_doc">Doctor</button>
+      <button data-tab="diag" data-i18n="tab_diag">Разбор</button>
+      <button data-tab="explain" data-i18n="tab_ex">Объяснение</button>
+      <button data-tab="art" data-i18n="tab_art">Артефакты</button>
+      <button data-tab="scratch" data-i18n="tab_scratch">Мусор</button>
+      <button data-tab="about" data-i18n="tab_about">Состав</button>
+    </div>
+
+    <section class="pane on" id="pane-help">
+      <h2 data-i18n="tab_help">Инструкция</h2>
+      <p class="hint" id="helpLead"></p>
+      <ol id="helpSteps"></ol>
+      <h2 data-i18n="help_what">Что за что</h2>
+      <div id="helpTable"></div>
+      <p class="hint" id="helpWarn"></p>
+    </section>
+    <section class="pane" id="pane-status"><h2 data-i18n="tab_status">Статус</h2><div id="log">idle</div></section>
+    <section class="pane" id="pane-inspect"><h2 data-i18n="tab_inv">Инвентарь</h2><pre id="inspect"></pre></section>
+    <section class="pane" id="pane-monitor"><h2 data-i18n="tab_mon">Монитор</h2><iframe id="mon" title="Honesty Monitor"></iframe></section>
+    <section class="pane" id="pane-portrait"><h2 data-i18n="tab_port">Портрет</h2><iframe id="port" title="Honesty Portrait"></iframe></section>
+    <section class="pane" id="pane-catalog">
+      <h2 data-i18n="tab_cat">Каталог</h2>
+      <p class="hint" data-i18n="hint_cat">Список инъекций, не PASS. Как ChaosHub, но вердикт — SILENT_GREEN / FAIL_CLOSED / fog.</p>
+      <div id="catalog"></div>
+    </section>
+    <section class="pane" id="pane-doctor"><h2 data-i18n="tab_doc">Doctor</h2><pre id="doctor"></pre></section>
+    <section class="pane" id="pane-diag"><h2 data-i18n="tab_diag">Разбор</h2><p class="hint" data-i18n="hint_diag">Карточки «что проверить» — не автофикс.</p><pre id="diag"></pre></section>
+    <section class="pane" id="pane-explain"><h2 data-i18n="tab_ex">Объяснение</h2><pre id="explain"></pre></section>
+    <section class="pane" id="pane-art">
+      <h2 data-i18n="tab_art">Артефакты</h2>
+      <p class="hint" data-i18n="hint_art">Последний прогон на диске. Скачать JSON/MD. Монитор и портрет — во вкладках.</p>
+      <div class="row">
+        <a href="/api/file?name=suite.json" download="suite.json">suite.json</a>
+        <a href="/api/file?name=matrix.md" download="matrix.md">matrix.md</a>
+        <a href="/monitor.html" target="_blank" rel="noopener">monitor.html</a>
+        <a href="/portrait.html" target="_blank" rel="noopener">portrait.html</a>
+      </div>
+      <pre id="art"></pre>
+    </section>
+    <section class="pane" id="pane-scratch">
+      <h2 data-i18n="tab_scratch">Мусор</h2>
+      <p class="hint" data-i18n="hint_scratch">Карта, куда Faultline складывает отчёты и leftover. Не чистка всего ПК. docs/SCRATCH.md</p>
+      <div class="row">
+        <button id="btnScratch" data-i18n="btn_scratch">Обновить карту</button>
+        <button id="btnPurgeTemp" class="danger" data-i18n="btn_purge_temp">Снести TEMP leftover</button>
+      </div>
+      <div id="scratch"></div>
+    </section>
+    <section class="pane" id="pane-about">
+      <h2 data-i18n="tab_about">Состав</h2>
+      <pre id="about"></pre>
+    </section>
+  </main>
+  <script>
+    const TOKEN = document.querySelector('meta[name="faultline-token"]').content;
+    const $ = (id) => document.getElementById(id);
+    const PREF = "faultline.console.prefs";
+    const I18N = {
+      ru: {
+        title: "Faultline · пульт честности",
+        sub: "Открой папку — путь виден. Скан, демо/suite, монитор, портрет, каталог, doctor, разбор. Зелёное — FAIL_CLOSED, не PASS.",
+        th_dark: "Тёмная", th_light: "Светлая", th_sys: "Система",
+        den_reg: "Обычная", den_cmp: "Компакт",
+        sec_project: "Проект", hint_open: "Браузер не отдаёт D:\\…. «Открыть» — системный диалог на машине с Faultline.",
+        btn_open: "Открыть…", btn_copy: "Копировать путь", btn_scan: "Сканировать",
+        btn_clone: "Clone во временную", btn_del_temp: "Удалить эту копию", btn_purge: "Очистить кэш пульта",
+        ph_gh: "https://github.com/owner/repo",
+        path_none: "путь не выбран", hint_recent: "Недавние", hint_chips: "Быстрый выбор из DUP_Projects",
+        sc_auto: "сценарий: авто (первый найденный или фикстуры)",
+        btn_validate: "Проверить сценарий", btn_init: "Init .faultline",
+        sec_studio: "Студия прогона",
+        hint_studio: "Цели × ловушки. Демо — фикстуры. Suite — сценарий или чекбоксы. Не resiliency score и не PASS.",
+        btn_demo: "Демо-прогон", btn_run: "Прогнать suite", btn_stop: "Стоп", btn_diag: "Разбор", btn_explain: "Объяснить",
+        engine_note: "Матрица / explain / monitor — только RU или EN. Это не перевод движка.",
+        t_sg: "РАЗРЫВ · SILENT_GREEN", t_fc: "СКАЛА · FAIL_CLOSED", t_uv: "ТУМАН · UNVERIFIABLE", t_cells: "ЯЧЕЙКИ",
+        tab_status: "Статус", tab_inv: "Инвентарь", tab_mon: "Монитор", tab_port: "Портрет",
+        tab_help: "Инструкция", tab_cat: "Каталог", tab_doc: "Doctor", tab_diag: "Разбор", tab_ex: "Объяснение", tab_art: "Артефакты", tab_scratch: "Мусор", tab_about: "Состав",
+        help_what: "Что за что",
+        hint_cat: "Список инъекций, не PASS.", hint_diag: "Карточки «что проверить» — не автофикс.",
+        hint_art: "Последний прогон на диске.",
+        hint_scratch: "Куда складываются отчёты и leftover. Кнопка кэша — только ~/.faultline/console. TEMP leftover — отдельно. Не DUP_Projects.",
+        btn_scratch: "Обновить карту", btn_purge_temp: "Снести TEMP leftover",
+        ph_path: "путь после «Открыть» или чипа",
+        now_pfx: "сейчас: ",
+        about:
+"В пульте (как у Roomba/Radar: RU/EN, темы, путь с диска):\n• Открыть / чипы / недавние / скан / init\n• GitHub URL → git clone в ~/.faultline/console/clones (на этой машине)\n• удалить эту временную копию / очистить кэш пульта (не трогает DUP_Projects)\n• validate сценария\n• студия: цели × faults → demo/suite\n• монитор + портрет, каталог, doctor, diagnose, explain, артефакты\n\nОстаётся в CLI:\nmcp-proxy, tools-pin, wire-ledger, fuzz/cpu/mem/disk, SARIF, GHA write, http-mcp, correlate, replay, redact.\n\nГорячие клавиши: O открыть, S скан, D демо, R suite.\nlocalhost only · ready=false · never PASS · not soak"
+      },
+      en: {
+        title: "Faultline · honesty console",
+        sub: "Open a folder — the real path is shown. Scan, demo/suite, monitor, portrait, catalog, doctor, diagnose. Green is FAIL_CLOSED, not PASS.",
+        th_dark: "Dark", th_light: "Light", th_sys: "System",
+        den_reg: "Regular", den_cmp: "Compact",
+        sec_project: "Project", hint_open: "The browser cannot hand you D:\\…. Open uses a native folder dialog on the machine running Faultline.",
+        btn_open: "Open…", btn_copy: "Copy path", btn_scan: "Scan",
+        btn_clone: "Clone to temp", btn_del_temp: "Delete this copy", btn_purge: "Clear console cache",
+        ph_gh: "https://github.com/owner/repo",
+        path_none: "no path yet", hint_recent: "Recent", hint_chips: "Quick pick from DUP_Projects",
+        sc_auto: "scenario: auto (first found or fixtures)",
+        btn_validate: "Validate scenario", btn_init: "Init .faultline",
+        sec_studio: "Run studio",
+        hint_studio: "Targets × faults. Demo uses fixtures. Suite uses scenario or checkboxes. Not a resiliency score. Not PASS.",
+        btn_demo: "Demo run", btn_run: "Run suite", btn_stop: "Stop", btn_diag: "Diagnose", btn_explain: "Explain",
+        engine_note: "Matrix / explain / monitor are RU or EN only. Chrome is not the engine.",
+        t_sg: "RUPTURE · SILENT_GREEN", t_fc: "BEDROCK · FAIL_CLOSED", t_uv: "FOG · UNVERIFIABLE", t_cells: "CELLS",
+        tab_status: "Status", tab_inv: "Inventory", tab_mon: "Monitor", tab_port: "Portrait",
+        tab_help: "How to", tab_cat: "Catalog", tab_doc: "Doctor", tab_diag: "Diagnose", tab_ex: "Explain", tab_art: "Artifacts", tab_scratch: "Scratch", tab_about: "Kit",
+        help_what: "What does what",
+        hint_cat: "Injection list, not PASS.", hint_diag: "What-to-check cards — not autofix.",
+        hint_art: "Last run on disk.",
+        hint_scratch: "Where reports and leftovers land. Cache button = ~/.faultline/console only. TEMP leftover is separate. Not DUP_Projects.",
+        btn_scratch: "Refresh map", btn_purge_temp: "Wipe TEMP leftover",
+        ph_path: "path after Open or a chip",
+        now_pfx: "now: ",
+        about:
+"In the console (Roomba/Radar kit: RU/EN, themes, real filesystem path):\n• Open / chips / recents / scan / init\n• GitHub URL → git clone into ~/.faultline/console/clones (this machine)\n• delete this temp copy / clear console cache (never touches DUP_Projects)\n• scenario validate\n• studio: targets × faults → demo/suite\n• monitor + portrait, catalog, doctor, diagnose, explain, artifacts\n\nStays in CLI:\nmcp-proxy, tools-pin, wire-ledger, fuzz/cpu/mem/disk, SARIF, GHA write, http-mcp, correlate, replay, redact.\n\nKeys: O open, S scan, D demo, R suite.\nlocalhost only · ready=false · never PASS · not soak"
+      },
+      es: {
+        title: "Faultline · consola de honestidad",
+        sub: "Abre la carpeta — se ve la ruta real. Escaneo, demo/suite, monitor, retrato, catálogo, doctor. El verde es FAIL_CLOSED, no PASS.",
+        th_dark: "Oscuro", th_light: "Claro", th_sys: "Sistema",
+        den_reg: "Normal", den_cmp: "Compacto",
+        sec_project: "Proyecto", hint_open: "El navegador no entrega D:\\…. Abrir usa el diálogo nativo en esta máquina.",
+        btn_open: "Abrir…", btn_copy: "Copiar ruta", btn_scan: "Escanear",
+        btn_clone: "Clonar a temp", btn_del_temp: "Borrar esta copia", btn_purge: "Limpiar caché",
+        ph_gh: "https://github.com/owner/repo",
+        path_none: "sin ruta", hint_recent: "Recientes", hint_chips: "Acceso rápido a DUP_Projects",
+        sc_auto: "escenario: auto",
+        btn_validate: "Validar escenario", btn_init: "Init .faultline",
+        sec_studio: "Estudio de ejecución",
+        hint_studio: "Objetivos × fallos. Demo = fixtures. Suite = escenario o casillas. No es resiliency score ni PASS.",
+        btn_demo: "Demo", btn_run: "Ejecutar suite", btn_stop: "Parar", btn_diag: "Diagnosticar", btn_explain: "Explicar",
+        engine_note: "La matriz / explain / monitor son solo RU o EN. El chrome no es el motor.",
+        t_sg: "RUPTURA · SILENT_GREEN", t_fc: "ROCA · FAIL_CLOSED", t_uv: "NIEBLA · UNVERIFIABLE", t_cells: "CELDAS",
+        tab_status: "Estado", tab_inv: "Inventario", tab_mon: "Monitor", tab_port: "Retrato",
+        tab_help: "Cómo", tab_cat: "Catálogo", tab_doc: "Doctor", tab_diag: "Diagnóstico", tab_ex: "Explicar", tab_art: "Artefactos", tab_scratch: "Basura", tab_about: "Kit",
+        help_what: "Qué hace cada cosa",
+        hint_cat: "Lista de inyecciones, no PASS.", hint_diag: "Tarjetas qué revisar — no autofix.",
+        hint_art: "Última corrida en disco.",
+        hint_scratch: "Dónde caen informes y leftover. Caché = ~/.faultline/console. TEMP aparte. No DUP_Projects.",
+        btn_scratch: "Actualizar mapa", btn_purge_temp: "Borrar leftover TEMP",
+        ph_path: "ruta tras Abrir o un chip",
+        now_pfx: "ahora: ",
+        about: "Chrome ES. Motor explain/monitor: RU o EN. never PASS · not soak"
+      },
+      pt: {
+        title: "Faultline · consola de honestidade",
+        sub: "Abra a pasta — o caminho real aparece. Scan, demo/suite, monitor, retrato, catálogo, doctor. Verde é FAIL_CLOSED, não PASS.",
+        th_dark: "Escuro", th_light: "Claro", th_sys: "Sistema",
+        den_reg: "Normal", den_cmp: "Compacto",
+        sec_project: "Projeto", hint_open: "O browser não entrega D:\\…. Abrir usa o diálogo nativo nesta máquina.",
+        btn_open: "Abrir…", btn_copy: "Copiar caminho", btn_scan: "Analisar",
+        btn_clone: "Clonar para temp", btn_del_temp: "Apagar esta cópia", btn_purge: "Limpar cache",
+        ph_gh: "https://github.com/owner/repo",
+        path_none: "sem caminho", hint_recent: "Recentes", hint_chips: "Atalho DUP_Projects",
+        sc_auto: "cenário: auto",
+        btn_validate: "Validar cenário", btn_init: "Init .faultline",
+        sec_studio: "Estúdio de execução",
+        hint_studio: "Alvos × falhas. Demo = fixtures. Suite = cenário ou caixas. Não é resiliency score nem PASS.",
+        btn_demo: "Demo", btn_run: "Correr suite", btn_stop: "Parar", btn_diag: "Diagnosticar", btn_explain: "Explicar",
+        engine_note: "Matriz / explain / monitor só RU ou EN. O chrome não é o motor.",
+        t_sg: "RUPTURA · SILENT_GREEN", t_fc: "ROCHA · FAIL_CLOSED", t_uv: "NEVOA · UNVERIFIABLE", t_cells: "CÉLULAS",
+        tab_status: "Estado", tab_inv: "Inventário", tab_mon: "Monitor", tab_port: "Retrato",
+        tab_help: "Como usar", tab_cat: "Catálogo", tab_doc: "Doctor", tab_diag: "Diagnóstico", tab_ex: "Explicar", tab_art: "Artefactos", tab_scratch: "Lixo", tab_about: "Kit",
+        help_what: "O que faz o quê",
+        hint_cat: "Lista de injeções, não PASS.", hint_diag: "Cartões o que verificar — não autofix.",
+        hint_art: "Última corrida no disco.",
+        hint_scratch: "Onde caem relatórios e leftover. Cache = ~/.faultline/console. TEMP à parte. Não DUP_Projects.",
+        btn_scratch: "Atualizar mapa", btn_purge_temp: "Apagar leftover TEMP",
+        ph_path: "caminho após Abrir ou um chip",
+        now_pfx: "agora: ",
+        about: "Chrome PT. Motor explain/monitor: RU ou EN. never PASS · not soak"
+      },
+      de: {
+        title: "Faultline · Honesty-Konsole",
+        sub: "Ordner öffnen — echter Pfad sichtbar. Scan, Demo/Suite, Monitor, Portrait, Katalog, Doctor. Grün ist FAIL_CLOSED, nicht PASS.",
+        th_dark: "Dunkel", th_light: "Hell", th_sys: "System",
+        den_reg: "Normal", den_cmp: "Kompakt",
+        sec_project: "Projekt", hint_open: "Der Browser liefert kein D:\\…. Öffnen nutzt den Systemdialog auf diesem Rechner.",
+        btn_open: "Öffnen…", btn_copy: "Pfad kopieren", btn_scan: "Scannen",
+        btn_clone: "Nach temp klonen", btn_del_temp: "Diese Kopie löschen", btn_purge: "Cache leeren",
+        ph_gh: "https://github.com/owner/repo",
+        path_none: "kein Pfad", hint_recent: "Zuletzt", hint_chips: "Schnellwahl DUP_Projects",
+        sc_auto: "Szenario: auto",
+        btn_validate: "Szenario prüfen", btn_init: "Init .faultline",
+        sec_studio: "Lauf-Studio",
+        hint_studio: "Ziele × Faults. Demo = Fixtures. Suite = Szenario oder Checkboxen. Kein Resiliency-Score, kein PASS.",
+        btn_demo: "Demo", btn_run: "Suite laufen", btn_stop: "Stopp", btn_diag: "Diagnose", btn_explain: "Erklären",
+        engine_note: "Matrix / explain / monitor nur RU oder EN. Chrome ist nicht die Engine.",
+        t_sg: "BRUCH · SILENT_GREEN", t_fc: "FELS · FAIL_CLOSED", t_uv: "NEBEL · UNVERIFIABLE", t_cells: "ZELLEN",
+        tab_status: "Status", tab_inv: "Inventar", tab_mon: "Monitor", tab_port: "Portrait",
+        tab_help: "Anleitung", tab_cat: "Katalog", tab_doc: "Doctor", tab_diag: "Diagnose", tab_ex: "Erklären", tab_art: "Artefakte", tab_scratch: "Müll", tab_about: "Kit",
+        help_what: "Was wofür",
+        hint_cat: "Injektionsliste, kein PASS.", hint_diag: "Prüfkarten — kein Autofix.",
+        hint_art: "Letzter Lauf auf Disk.",
+        hint_scratch: "Wohin Reports und Leftover fallen. Cache = ~/.faultline/console. TEMP extra. Nicht DUP_Projects.",
+        btn_scratch: "Karte aktualisieren", btn_purge_temp: "TEMP-Leftover löschen",
+        ph_path: "Pfad nach Öffnen oder Chip",
+        now_pfx: "jetzt: ",
+        about: "Chrome DE. Engine explain/monitor: RU oder EN. never PASS · not soak"
+      }
+    };
+    const LANGS = ["ru", "en", "es", "pt", "de"];
+    let lang = "ru";
+    let theme = "dark";
+    let density = "regular";
+    function T(k) {
+      const pack = I18N[lang] || I18N.en;
+      return pack[k] || I18N.en[k] || k;
+    }
+    function engineLang() {
+      return lang === "ru" ? "ru" : "en";
+    }
+    const GUIDE = {
+      ru: {
+        lead: "Пульт честности: инъекция fault → матрица FAIL_CLOSED / SILENT_GREEN / UNVERIFIABLE. Зелёное здесь — скала, не PASS. ready всегда false. localhost only.",
+        warn: "Не PASS, не soak, не security audit. Clone — на эту машину. Кэш пульта не трогает D:\\DUP_Projects. Матрица/explain/monitor — RU или EN.",
+        steps: [
+          "Выбери проект: Открыть…, чип DUP_Projects, или GitHub URL → Clone во временную. Путь должен быть виден.",
+          "Сканировать — инвентарь (git, pytest, сценарии). Нет сценария — Init .faultline (пишет файлы в проект).",
+          "Студия: Демо — встроенные фикстуры. Suite — сценарий или отмеченные цели×ловушки. Стоп завершает дочерний процесс suite.",
+          "Смотри плитки разрыв/скала/туман, вкладки Монитор и Портрет.",
+          "Разбор / Объяснить — после прогона. Мусор — где отчёты и leftover, две кнопки очистки.",
+          "Клавиши: O открыть, S скан, D демо, R suite, X стоп (не в поле ввода)."
+        ],
+        cols: ["Кнопка / зона", "За что отвечает"],
+        rows: [
+          ["Открыть…", "Системный диалог папки. Браузер сам D:\\ не отдаёт."],
+          ["Сканировать", "Инвентарь диска: сценарии, git, pytest. Не прогон."],
+          ["Копировать путь", "Буфер обмена."],
+          ["Clone во временную", "git clone https://github.com/owner/repo → ~/.faultline/console/clones. Не аудит GitHub."],
+          ["Удалить эту копию", "Только temp-clone. Живой DUP_Projects не удалит."],
+          ["Очистить кэш пульта", "Только ~/.faultline/console (клоны, work, monitor…)."],
+          ["Снести TEMP leftover", "Только %TEMP%\\faultline-* и ~/.faultline/disk-fill."],
+          ["Проверить сценарий", "Lint TOML/JSON без suite."],
+          ["Init .faultline", "Пишет scenario в выбранный проект. С подтверждением."],
+          ["Демо-прогон", "Фикстуры Faultline. Не твой репо как прод."],
+          ["Прогнать suite", "Матрица цель×fault по сценарию или чекбоксам."],
+          ["Стоп", "Завершает дочерний процесс suite. Частичные артефакты могут остаться. Не PASS."],
+          ["Разбор / Объяснить", "Diagnose + карточки «что проверить». Не автофикс."],
+          ["Монитор / Портрет", "Лицо последнего прогона. Зелёное = FAIL_CLOSED."],
+          ["Каталог / Doctor", "Список ловушек и самоописание движка."],
+          ["Артефакты", "suite.json, matrix.md, HTML."],
+          ["Мусор", "Карта следов на диске."],
+          ["RU EN ES PT DE", "Язык кнопок. Движок матрицы — RU/EN."]
+        ]
+      },
+      en: {
+        lead: "Honesty console: inject faults → FAIL_CLOSED / SILENT_GREEN / UNVERIFIABLE. Green is bedrock, not PASS. ready is always false. localhost only.",
+        warn: "Not PASS, not soak, not a security audit. Clone lands on this machine. Console cache never deletes D:\\DUP_Projects. Matrix/explain/monitor are RU or EN.",
+        steps: [
+          "Pick a project: Open…, a DUP_Projects chip, or GitHub URL → Clone to temp. The path must be visible.",
+          "Scan — inventory (git, pytest, scenarios). No scenario — Init .faultline (writes into the project).",
+          "Studio: Demo uses fixtures. Suite uses the scenario or checked targets×faults. Stop terminates the child suite process (partial files may remain).",
+          "Read rupture/bedrock/fog tiles, Monitor and Portrait tabs.",
+          "Diagnose / Explain after a run. Scratch shows leftover paths and the two wipe buttons.",
+          "Keys: O open, S scan, D demo, R suite, X stop (not while typing)."
+        ],
+        cols: ["Control", "What it does"],
+        rows: [
+          ["Open…", "Native folder dialog. The browser cannot give D:\\ paths."],
+          ["Scan", "Disk inventory only — not a suite."],
+          ["Copy path", "Clipboard."],
+          ["Clone to temp", "git clone https://github.com/owner/repo → ~/.faultline/console/clones. Not a GitHub audit."],
+          ["Delete this copy", "Temp clone only. Will not delete DUP_Projects."],
+          ["Clear console cache", "Only ~/.faultline/console."],
+          ["Wipe TEMP leftover", "Only %TEMP%\\faultline-* and ~/.faultline/disk-fill."],
+          ["Validate scenario", "Lint without running."],
+          ["Init .faultline", "Writes a scenario into the chosen project. Confirmed."],
+          ["Demo", "Built-in fixtures. Not your prod tree."],
+          ["Run suite", "Target×fault matrix from scenario or checkboxes."],
+          ["Stop", "Terminates the child suite process. Partial artifacts may remain. Not PASS."],
+          ["Diagnose / Explain", "What-to-check cards. Not autofix."],
+          ["Monitor / Portrait", "Face of the last run. Green = FAIL_CLOSED."],
+          ["Catalog / Doctor", "Trap list and engine self-description."],
+          ["Artifacts", "suite.json, matrix.md, HTML."],
+          ["Scratch", "Map of leftover paths."],
+          ["RU EN ES PT DE", "Button language. Engine matrix is RU/EN."]
+        ]
+      }
+    };
+    GUIDE.es = GUIDE.en;
+    GUIDE.pt = GUIDE.en;
+    GUIDE.de = GUIDE.en;
+    function paintGuide() {
+      const g = GUIDE[lang] || GUIDE.en;
+      $("helpLead").textContent = g.lead;
+      $("helpWarn").textContent = g.warn;
+      $("helpSteps").innerHTML = g.steps.map((s) => "<li>" + s + "</li>").join("");
+      let html = "<table><thead><tr><th>" + g.cols[0] + "</th><th>" + g.cols[1] + "</th></tr></thead><tbody>";
+      g.rows.forEach((row) => {
+        html += "<tr><td>" + row[0] + "</td><td>" + row[1] + "</td></tr>";
+      });
+      html += "</tbody></table>";
+      $("helpTable").innerHTML = html;
+    }
+    function prefs() {
+      try { return JSON.parse(localStorage.getItem(PREF) || "{}"); } catch { return {}; }
+    }
+    function savePrefs() {
+      localStorage.setItem(PREF, JSON.stringify({ lang, theme, density }));
+    }
+    function resolvedTheme() {
+      if (theme === "light" || theme === "dark") return theme;
+      return window.matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark";
+    }
+    function faceUrl(path) {
+      return path + "?theme=" + encodeURIComponent(resolvedTheme()) + "&t=" + Date.now();
+    }
+    function retintFaces() {
+      ["mon", "port"].forEach((id) => {
+        const el = $(id);
+        if (!el || !el.getAttribute("src")) return;
+        el.src = faceUrl(id === "mon" ? "/monitor.html" : "/portrait.html");
+      });
+    }
+    function applyChrome() {
+      document.documentElement.lang = lang;
+      document.documentElement.setAttribute("data-theme", theme);
+      document.documentElement.setAttribute("data-density", density);
+      const t = I18N[lang] || I18N.en;
+      document.querySelectorAll("[data-i18n]").forEach((el) => {
+        const k = el.getAttribute("data-i18n");
+        if (t[k]) el.textContent = t[k];
+      });
+      document.querySelectorAll("[data-i18n-placeholder]").forEach((el) => {
+        const k = el.getAttribute("data-i18n-placeholder");
+        if (t[k]) el.setAttribute("placeholder", t[k]);
+      });
+      document.querySelectorAll("[data-lang]").forEach((b) => {
+        b.classList.toggle("on", b.getAttribute("data-lang") === lang);
+      });
+      $("thDark").classList.toggle("on", theme === "dark");
+      $("thLight").classList.toggle("on", theme === "light");
+      $("thSys").classList.toggle("on", theme === "system");
+      $("denReg").classList.toggle("on", density === "regular");
+      $("denCmp").classList.toggle("on", density === "compact");
+      $("about").textContent = t.about;
+      retintFaces();
+      const note = $("engineNote");
+      if (lang === "ru" || lang === "en") {
+        note.hidden = true;
+        note.textContent = "";
+      } else {
+        note.hidden = false;
+        note.textContent = T("engine_note");
+      }
+      showPath($("path").value);
+      const sc0 = $("scenario").querySelector('option[value=""]');
+      if (sc0) sc0.textContent = t.sc_auto;
+      paintGuide();
+    }
+    async function api(method, url, body) {
+      const opt = { method, headers: { "X-Faultline-Token": TOKEN } };
+      if (body !== undefined) {
+        opt.headers["Content-Type"] = "application/json";
+        opt.body = JSON.stringify(body);
+      }
+      const r = await fetch(url, opt);
+      const j = await r.json();
+      if (!r.ok && !j.error) j.error = r.statusText;
+      return j;
+    }
+    function setLog(t, cls) {
+      $("log").className = cls || "";
+      $("log").textContent = t;
+    }
+    function paint(sum) {
+      if (!sum) return;
+      $("tSg").textContent = sum.silent_green ?? "—";
+      $("tFc").textContent = sum.fail_closed ?? "—";
+      $("tUv").textContent = sum.unverifiable ?? "—";
+      $("tCells").textContent = sum.cells ?? "—";
+    }
+    function showPath(p) {
+      $("path").value = p || "";
+      $("pathShown").textContent = p ? (T("now_pfx") + p) : T("path_none");
+    }
+    function applyInspect(j) {
+      $("inspect").textContent = JSON.stringify(j, null, 2);
+      const facts = $("facts");
+      if (!j || !j.ok) { facts.textContent = ""; return; }
+      showPath(j.root || $("path").value);
+      $("btnDelTemp").disabled = !j.ephemeral;
+      facts.innerHTML =
+        "<span> " + (j.name || "—") + "</span>" +
+        "<span>git <b>" + (j.has_git ? "yes" : "no") + "</b></span>" +
+        "<span>pyproject <b>" + (j.has_pyproject ? "yes" : "no") + "</b></span>" +
+        "<span>pytest <b>" + (j.has_pytest ? "yes" : "no") + "</b></span>" +
+        "<span>" + ((j.scenarios || []).length) + "</span>" +
+        (j.ephemeral ? "<span><b>temp clone</b></span>" : "");
+      const sel = $("scenario");
+      const keep = sel.value;
+      sel.innerHTML = "";
+      const o0 = document.createElement("option");
+      o0.value = "";
+      o0.textContent = T("sc_auto");
+      sel.appendChild(o0);
+      (j.scenarios || []).forEach((s) => {
+        const o = document.createElement("option");
+        o.value = s; o.textContent = s; sel.appendChild(o);
+      });
+      if (keep && [...sel.options].some((o) => o.value === keep)) sel.value = keep;
+    }
+    function paintChips(box, items, activePath) {
+      box.innerHTML = "";
+      items.forEach((p) => {
+        const name = p.name || (p.path || "").split(/[/\\]/).pop();
+        const b = document.createElement("button");
+        b.className = "chip" + (p.path === activePath ? " active" : "");
+        b.type = "button";
+        b.textContent = name;
+        b.title = p.path;
+        b.onclick = async () => {
+          showPath(p.path);
+          const j = await api("POST", "/api/inspect", { path: p.path });
+          applyInspect(j);
+          if (!j.ok) setLog(j.error || "scan fail", "err");
+          else setLog((p.path || "") , "okmsg");
+          paintChips($("chips"), window._projects || [], p.path);
+        };
+        box.appendChild(b);
+      });
+    }
+    function checked(id) {
+      return [...document.querySelectorAll("#" + id + " input:checked")].map((x) => x.value);
+    }
+    document.querySelectorAll(".tabs button").forEach((b) => {
+      b.onclick = () => {
+        document.querySelectorAll(".tabs button").forEach((x) => x.classList.remove("on"));
+        document.querySelectorAll(".pane").forEach((x) => x.classList.remove("on"));
+        b.classList.add("on");
+        $("pane-" + b.dataset.tab).classList.add("on");
+      };
+    });
+    async function poll() {
+      const j = await api("GET", "/api/job");
+      const job = j.job || {};
+      if (job.state === "running" || job.state === "cancelling") {
+        setLog((job.state === "cancelling" ? "cancel… " : "run… ") + (job.phase || ""));
+        setTimeout(poll, 800);
+        return;
+      }
+      if (job.state === "cancelled") {
+        setLog((job.error || "cancelled") + " · ready=false", "err");
+        if (job.result && job.result.summary) paint(job.result.summary);
+        return;
+      }
+      if (job.state === "error") { setLog((job.error || ""), "err"); return; }
+      if (job.state === "done" && job.result) {
+        const r = job.result;
+        paint(r.summary);
+        setLog((r.headline || "ok") + "\n" + (r.note || "") + "\nready=false · never PASS", "okmsg");
+        $("mon").src = faceUrl("/monitor.html");
+        $("port").src = faceUrl("/portrait.html");
+        api("GET", "/api/artifacts").then((a) => { $("art").textContent = JSON.stringify(a, null, 2); });
+      }
+    }
+    $("btnOpen").onclick = async () => {
+      const j = await api("POST", "/api/browse", { path: $("path").value });
+      if (j.cancelled) { setLog(lang === "en" ? "cancelled" : "открытие отменено"); return; }
+      if (!j.ok) { setLog(j.error || "browse fail", "err"); return; }
+      applyInspect(j);
+      setLog(j.root, "okmsg");
+    };
+    $("btnCopy").onclick = async () => {
+      const p = $("path").value;
+      if (!p) { setLog(I18N[lang].path_none, "err"); return; }
+      await navigator.clipboard.writeText(p);
+      setLog(p, "okmsg");
+    };
+    function fmtB(n) {
+      const x = Number(n) || 0;
+      if (x < 1024) return x + " B";
+      if (x < 1048576) return (x / 1024).toFixed(1) + " KB";
+      return (x / 1048576).toFixed(1) + " MB";
+    }
+    function paintScratch(m) {
+      const rows = m.rows || [];
+      let html = "<table><thead><tr><th>kind</th><th>MB</th><th>кнопка</th><th>path</th></tr></thead><tbody>";
+      rows.forEach((r) => {
+        if (r.kind === "temp-root") return;
+        const mb = ((Number(r.bytes) || 0) / 1048576).toFixed(2);
+        html += "<tr><td>" + r.kind + "</td><td>" + mb + "</td><td>" + (r.covered || "") + "</td><td>" + (r.path || "") + "</td></tr>";
+      });
+      html += "</tbody></table>";
+      html += "<p class=\"hint\">tracked " + fmtB(m.total_tracked_bytes) + " · " + (m.doc || "docs/SCRATCH.md") + "</p>";
+      $("scratch").innerHTML = html;
+    }
+    async function refreshScratch() {
+      const m = await api("GET", "/api/scratch");
+      paintScratch(m);
+    }
+    async function refreshCache() {
+      const c = await api("GET", "/api/cache");
+      const n = (c.clones || []).length;
+      $("cacheLine").textContent = (lang === "en"
+        ? ("scratch: " + n + " clones · " + fmtB(c.total_bytes) + " · only ~/.faultline/console")
+        : ("черновик: " + n + " клонов · " + fmtB(c.total_bytes) + " · только ~/.faultline/console"));
+    }
+    $("btnClone").onclick = async () => {
+      const url = $("ghurl").value.trim();
+      if (!url) { setLog(lang === "en" ? "paste a GitHub https URL" : "вставь https://github.com/owner/repo", "err"); return; }
+      setLog(lang === "en" ? "cloning locally…" : "клонирую на эту машину…");
+      const j = await api("POST", "/api/clone", { url, confirm: true });
+      if (!j.ok) { setLog(j.error || "clone fail", "err"); return; }
+      applyInspect(j);
+      await refreshCache();
+      setLog((j.reused ? "reuse " : "clone ") + j.root + " · not a GitHub audit · not PASS", "okmsg");
+    };
+    $("btnDelTemp").onclick = async () => {
+      const p = $("path").value.trim();
+      if (!p) { setLog(I18N[lang].path_none, "err"); return; }
+      if (!confirm(lang === "en" ? ("Delete temp clone " + p + "?") : ("Удалить временную копию " + p + "?"))) return;
+      const j = await api("POST", "/api/purge-clone", { path: p, confirm: true });
+      if (!j.ok) { setLog(j.error || "delete fail", "err"); return; }
+      showPath("");
+      $("btnDelTemp").disabled = true;
+      $("facts").textContent = "";
+      await refreshCache();
+      setLog((lang === "en" ? "deleted " : "удалено ") + j.deleted, "okmsg");
+    };
+    $("btnPurge").onclick = async () => {
+      if (!confirm(lang === "en"
+        ? "Wipe ~/.faultline/console clones + last suite artifacts? DUP_Projects stays."
+        : "Снести клоны и артефакты прогона в ~/.faultline/console? Папки DUP_Projects не трогаем.")) return;
+      const j = await api("POST", "/api/purge-cache", { confirm: true });
+      if (!j.ok) { setLog(j.error || "purge fail", "err"); return; }
+      if ($("btnDelTemp").disabled === false) {
+        showPath("");
+        $("btnDelTemp").disabled = true;
+        $("facts").textContent = "";
+      }
+      $("mon").src = "about:blank";
+      $("port").src = "about:blank";
+      await refreshCache();
+      setLog((lang === "en" ? "cache wiped · " : "кэш снесён · ") + (j.purged || []).join(", "), "okmsg");
+    };
+    $("btnScratch").onclick = () => refreshScratch();
+    $("btnPurgeTemp").onclick = async () => {
+      if (!confirm(lang === "en"
+        ? "Delete %TEMP%\\faultline-* and ~/.faultline/disk-fill only?"
+        : "Снести только %TEMP%\\faultline-* и ~/.faultline/disk-fill?")) return;
+      const j = await api("POST", "/api/purge-temp", { confirm: true });
+      if (!j.ok) { setLog(j.error || "purge-temp fail", "err"); return; }
+      if (j.scratch) paintScratch(j.scratch);
+      else await refreshScratch();
+      setLog((lang === "en" ? "TEMP leftover wiped · " : "TEMP leftover снесён · ") + ((j.purged || []).length) + " dirs", "okmsg");
+    };
+    $("btnScan").onclick = async () => {
+      const p = $("path").value.trim();
+      if (!p) { setLog(I18N[lang].path_none, "err"); return; }
+      const j = await api("POST", "/api/inspect", { path: p });
+      applyInspect(j);
+      if (!j.ok) setLog(j.error || "scan fail", "err");
+      else setLog(j.root, "okmsg");
+    };
+    $("btnValidate").onclick = async () => {
+      const sc = $("scenario").value;
+      if (!sc) { setLog(lang === "en" ? "pick a scenario first" : "сначала выбери сценарий", "err"); return; }
+      const j = await api("POST", "/api/validate", { scenario: sc });
+      $("inspect").textContent = JSON.stringify(j, null, 2);
+      document.querySelector('[data-tab="inspect"]').click();
+      setLog(j.ok ? "validate ok · not PASS" : (j.error || (j.errors || []).join("; ")), j.ok ? "okmsg" : "err");
+    };
+    $("btnInit").onclick = async () => {
+      const p = $("path").value.trim();
+      if (!p) { setLog(I18N[lang].path_none, "err"); return; }
+      if (!confirm("Init .faultline in " + p + "?")) return;
+      const j = await api("POST", "/api/init", { path: p, confirm: true });
+      $("inspect").textContent = JSON.stringify(j, null, 2);
+      if (!j.ok) setLog(j.error || "init fail", "err");
+      else { setLog("init", "okmsg"); $("btnScan").click(); }
+    };
+    async function start(url) {
+      const j = await api("POST", url, {
+        confirm: true,
+        lang: engineLang(),
+        path: $("path").value,
+        scenario: $("scenario").value,
+        targets: checked("pickT"),
+        faults: checked("pickF"),
+      });
+      if (!j.ok) { setLog(j.error || "refuse", "err"); return; }
+      setLog(j.note_ru || j.note_en || "started");
+      poll();
+    }
+    $("btnDemo").onclick = () => start("/api/demo");
+    $("btnRun").onclick = () => start("/api/run");
+    $("btnStop").onclick = async () => {
+      const j = await api("POST", "/api/cancel", { confirm: true });
+      if (!j.ok) { setLog(j.error || "no job", "err"); return; }
+      setLog(j.note || "cancel requested");
+      poll();
+    };
+    $("btnDiagnose").onclick = async () => {
+      const j = await api("GET", "/api/diagnose?lang=" + engineLang());
+      $("diag").textContent = JSON.stringify(j, null, 2);
+      document.querySelector('[data-tab="diag"]').click();
+      setLog(j.ok ? "diagnose · not autofix" : (j.error || ""), j.ok ? "okmsg" : "err");
+    };
+    $("btnExplain").onclick = async () => {
+      const j = await api("GET", "/api/explain?lang=" + engineLang());
+      $("explain").textContent = JSON.stringify(j, null, 2);
+      document.querySelector('[data-tab="explain"]').click();
+      setLog(j.ok ? "explain · not PASS" : (j.error || ""), j.ok ? "okmsg" : "err");
+    };
+    document.querySelectorAll("[data-lang]").forEach((b) => {
+      b.onclick = () => { lang = b.getAttribute("data-lang"); savePrefs(); applyChrome(); };
+    });
+    $("thDark").onclick = () => { theme = "dark"; savePrefs(); applyChrome(); };
+    $("thLight").onclick = () => { theme = "light"; savePrefs(); applyChrome(); };
+    $("thSys").onclick = () => { theme = "system"; savePrefs(); applyChrome(); };
+    $("denReg").onclick = () => { density = "regular"; savePrefs(); applyChrome(); };
+    $("denCmp").onclick = () => { density = "compact"; savePrefs(); applyChrome(); };
+    function tickClock() {
+      const now = new Date();
+      const hm = { hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: false };
+      document.querySelectorAll("#worldclock [data-tz]").forEach((el) => {
+        const tz = el.getAttribute("data-tz");
+        const node = el.querySelector("time");
+        if (!node) return;
+        try {
+          if (tz === "local") {
+            node.textContent = now.toLocaleTimeString(undefined, hm);
+          } else {
+            node.textContent = now.toLocaleTimeString("en-GB", { ...hm, timeZone: tz });
+            if (tz === "UTC") node.textContent += " " + now.toISOString().slice(0, 10);
+          }
+        } catch {
+          node.textContent = now.toISOString().slice(11, 19);
+        }
+      });
+    }
+    tickClock();
+    setInterval(tickClock, 1000);
+    window.addEventListener("keydown", (e) => {
+      if (e.target && ["INPUT", "TEXTAREA", "SELECT"].includes(e.target.tagName)) return;
+      const k = e.key.toLowerCase();
+      if (k === "o") $("btnOpen").click();
+      if (k === "s") $("btnScan").click();
+      if (k === "d") $("btnDemo").click();
+      if (k === "r") $("btnRun").click();
+      if (k === "x") $("btnStop").click();
+    });
+    (async () => {
+      const p0 = prefs();
+      lang = LANGS.includes(p0.lang) ? p0.lang : "ru";
+      theme = ["dark", "light", "system"].includes(p0.theme) ? p0.theme : "dark";
+      density = p0.density === "compact" ? "compact" : "regular";
+      applyChrome();
+      const [doc, cat, ses, pro, art] = await Promise.all([
+        api("GET", "/api/doctor"),
+        api("GET", "/api/catalog"),
+        api("GET", "/api/session"),
+        api("GET", "/api/projects"),
+        api("GET", "/api/artifacts"),
+      ]);
+      $("doctor").textContent = JSON.stringify(doc, null, 2);
+      $("art").textContent = JSON.stringify(art, null, 2);
+      setLog("doctor " + doc.version + " · ready=false");
+      refreshCache();
+      refreshScratch();
+      const traps = cat.traps || [];
+      let html = "<table><thead><tr><th>id</th><th>severity</th><th>in</th><th>title</th></tr></thead><tbody>";
+      traps.forEach((t) => {
+        html += "<tr><td>" + t.id + "</td><td>" + t.severity + "</td><td>" + (t.implemented ? "yes" : "no") + "</td><td>" + (t.title || "") + "</td></tr>";
+      });
+      html += "</tbody></table>";
+      $("catalog").innerHTML = html;
+      const mk = (host, list, key) => {
+        host.innerHTML = "";
+        list.forEach((id) => {
+          const l = document.createElement("label");
+          l.innerHTML = "<input type=checkbox value=\"" + id + "\"> " + id;
+          host.appendChild(l);
+        });
+      };
+      mk($("pickT"), doc.targets || [], "t");
+      mk($("pickF"), doc.faults || [], "f");
+      window._projects = pro.projects || [];
+      paintChips($("chips"), window._projects, ses.path);
+      const rec = (ses.recents || []).map((path) => ({ path, name: path.split(/[/\\]/).pop() }));
+      paintChips($("recents"), rec, ses.path);
+      if (ses.path) {
+        showPath(ses.path);
+        if (ses.inspect) applyInspect(ses.inspect);
+      }
+      poll();
+    })();
+  </script>
+</body>
+</html>

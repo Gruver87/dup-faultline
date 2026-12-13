@@ -149,6 +149,6 @@ def register_command_targets(
             name=name,
             argv=argv,
             timeout_sec=float(spec.get("timeout_sec") or 60),
-            env_extra=dict(spec.get("env") or {}) or None,
+            env_extra=dict(spec.get("env") or spec.get("env_extra") or {}) or None,
         )
     return out

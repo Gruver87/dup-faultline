@@ -41,3 +41,5 @@ def test_incident_rail_html_face():
     assert "buildRail" in doc
     assert "resilience" not in doc.lower()
     assert "never PASS/%" in doc or "Never PASS/%" in doc
+    assert 'html[data-theme="light"]' in doc
+    assert 'get("theme")' in doc

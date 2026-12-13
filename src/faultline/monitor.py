@@ -350,6 +350,10 @@ def export_monitor_html(timeline: Dict[str, Any], *, lang: str = "en") -> str:
   --radius:10px; --mono:ui-monospace,SFMono-Regular,Consolas,Menlo,monospace;
   --sans:ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif;
 }}
+html[data-theme="light"] {{
+  --bg:#f4f4f5; --panel:#ffffff; --elev:#e4e4e7; --line:#d4d4d8;
+  --text:#18181b; --muted:#52525b; --dim:#71717a;
+}}
 * {{ box-sizing:border-box; }}
 body {{
   margin:0; font-family:var(--sans); background:var(--bg); color:var(--text);
@@ -730,6 +734,10 @@ footer {{
   buildRail();
   show(0);
 }})();
+try {{
+  var _th = new URLSearchParams(location.search).get("theme");
+  if (_th === "light" || _th === "dark") document.documentElement.setAttribute("data-theme", _th);
+}} catch (e) {{}}
 </script>
 </body>
 </html>

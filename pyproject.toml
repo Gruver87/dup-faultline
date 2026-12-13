@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "dup-faultline"
-version = "0.2.31"
+version = "0.2.33"
 description = "Honesty chaos choreographer — certify fail-closed vs silent-green. Never PASS. DUP Labs."
 readme = "README.md"
 requires-python = ">=3.11"
@@ -33,6 +33,7 @@ dev = ["pytest>=8.0", "ruff>=0.6"]
 
 [project.scripts]
 faultline = "faultline.cli:main"
+faultline-ui = "faultline.dashboard.server:main"
 dup-faultline-mcp = "faultline.mcp_server:main"
 
 [project.urls]
@@ -44,7 +45,7 @@ Issues = "https://github.com/Gruver87/dup-faultline/issues"
 where = ["src"]
 
 [tool.setuptools.package-data]
-faultline = ["py.typed"]
+faultline = ["py.typed", "dashboard/static/*"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

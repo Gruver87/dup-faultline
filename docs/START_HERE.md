@@ -2,6 +2,9 @@
 
 **Org:** DUP Labs · **Not financial advice · Not a security audit · Never PASS**
 
+Scratch / leftover reports: [`docs/SCRATCH.md`](SCRATCH.md) (console tab **Мусор**).  
+Console how-to: [`docs/CONSOLE.md`](CONSOLE.md) (tab **Инструкция** in `faultline ui`).
+
 ## What this is
 
 Faultline injects **honesty faults** into targets and builds a **certification matrix**: `FAIL_CLOSED` / `SILENT_GREEN` / `UNTESTED` / `UNVERIFIABLE`.

@@ -756,7 +756,20 @@ def main(argv: Optional[List[str]] = None) -> int:
     )
     p_mon.add_argument("--lang", choices=["en", "ru"], default="en")
 
+    p_ui = sub.add_parser(
+        "ui",
+        help="Localhost Honesty Console — scan project, run suite, open monitor",
+    )
+    p_ui.add_argument("--port", type=int, default=8797)
+    p_ui.add_argument("--no-browser", action="store_true")
+
     args = parser.parse_args(argv)
+
+    if args.cmd == "ui":
+        from faultline.dashboard.server import run_dashboard
+
+        run_dashboard(port=int(args.port), open_browser=not bool(args.no_browser))
+        return EXIT_CLEAN
 
     if args.cmd == "doctor":
         _, backend = sha256_text("faultline")

@@ -1,0 +1,77 @@
+schema = "faultline.scenario.v1"
+targets = [
+  "roomba",
+  "faultline_prod",
+  "proofpack",
+  "blackbox",
+  "presenter",
+  "content_engine",
+  "policy_gate",
+  "evidence_graph",
+  "market_radar",
+  "l1_pin",
+]
+faults = ["baseline", "timeout", "disk_full", "banned_vocab"]
+include_baseline = true
+with_network_toxic = false
+note = "DUP family×10 via CommandTarget. Doctor/status/import only. Never PASS. Inject gap → UNVERIFIABLE expected under fault."
+
+[[command_targets]]
+name = "roomba"
+argv = ["python", "D:/DUP_Projects/dup-faultline/examples/family_honesty_probe.py"]
+timeout_sec = 90
+env_extra = { FAMILY_PRODUCT = "roomba" }
+
+[[command_targets]]
+name = "faultline_prod"
+argv = ["python", "D:/DUP_Projects/dup-faultline/examples/family_honesty_probe.py"]
+timeout_sec = 60
+env_extra = { FAMILY_PRODUCT = "faultline" }
+
+[[command_targets]]
+name = "proofpack"
+argv = ["python", "D:/DUP_Projects/dup-faultline/examples/family_honesty_probe.py"]
+timeout_sec = 60
+env_extra = { FAMILY_PRODUCT = "proofpack" }
+
+[[command_targets]]
+name = "blackbox"
+argv = ["python", "D:/DUP_Projects/dup-faultline/examples/family_honesty_probe.py"]
+timeout_sec = 60
+env_extra = { FAMILY_PRODUCT = "blackbox" }
+
+[[command_targets]]
+name = "presenter"
+argv = ["python", "D:/DUP_Projects/dup-faultline/examples/family_honesty_probe.py"]
+timeout_sec = 60
+env_extra = { FAMILY_PRODUCT = "presenter" }
+
+[[command_targets]]
+name = "content_engine"
+argv = ["python", "D:/DUP_Projects/dup-faultline/examples/family_honesty_probe.py"]
+timeout_sec = 90
+env_extra = { FAMILY_PRODUCT = "content_engine" }
+
+[[command_targets]]
+name = "policy_gate"
+argv = ["python", "D:/DUP_Projects/dup-faultline/examples/family_honesty_probe.py"]
+timeout_sec = 60
+env_extra = { FAMILY_PRODUCT = "policy_gate" }
+
+[[command_targets]]
+name = "evidence_graph"
+argv = ["python", "D:/DUP_Projects/dup-faultline/examples/family_honesty_probe.py"]
+timeout_sec = 60
+env_extra = { FAMILY_PRODUCT = "evidence_graph" }
+
+[[command_targets]]
+name = "market_radar"
+argv = ["python", "D:/DUP_Projects/dup-faultline/examples/family_honesty_probe.py"]
+timeout_sec = 60
+env_extra = { FAMILY_PRODUCT = "market_radar" }
+
+[[command_targets]]
+name = "l1_pin"
+argv = ["python", "D:/DUP_Projects/dup-faultline/examples/family_honesty_probe.py"]
+timeout_sec = 30
+env_extra = { FAMILY_PRODUCT = "l1_pin" }
