@@ -601,7 +601,8 @@ def main(argv: Optional[List[str]] = None) -> int:
 
         result = replay_pack(args.pack_dir)
         _print(result)
-        return int(result.get("exit_hint") or EXIT_CANNOT_PROCEED)
+        hint = result.get("exit_hint")
+        return int(EXIT_CANNOT_PROCEED if hint is None else hint)
 
     if args.cmd == "sarif":
         from faultline.sarif import export_sarif

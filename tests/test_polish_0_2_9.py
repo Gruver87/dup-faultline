@@ -96,6 +96,16 @@ def test_replay_and_sarif(tmp_path: Path):
     assert len(sarif["runs"][0]["results"]) >= 1
     assert main(["replay", str(sealed["out_dir"])]) == EXIT_RUPTURE
 
+    # Clean pack must exit 0 (not swallowed by `hint or DEFAULT`)
+    clean = run_suite(
+        targets=["honest_seal"],
+        fault_ids=["disk_full"],
+        include_baseline=False,
+        seed="replay-clean",
+    )
+    sealed_c = seal_suite(clean, tmp_path / "pack-clean")
+    assert main(["replay", str(sealed_c["out_dir"])]) == EXIT_CLEAN
+
 
 def test_cli_sarif_and_limit_data(tmp_path: Path):
     suite_path = tmp_path / "suite.json"

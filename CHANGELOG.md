@@ -1,5 +1,11 @@
 ﻿# Changelog — DUP Faultline
 
+## 0.2.10
+
+- Fix: `faultline replay` exit `0` was swallowed by `hint or DEFAULT` (CI smoke red).
+- Regression test: clean pack replay → exit 0.
+- Soak / PASS: **not** claimed
+
 ## 0.2.9
 
 - Triple-auditor polish vs Toxiproxy / litmus / mcp-chaos CI face:
