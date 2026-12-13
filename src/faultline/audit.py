@@ -42,9 +42,19 @@ EVIDENCE: Dict[str, Dict[str, Any]] = {
         "commands": ["faultline network-toxic", "faultline run --with-network-toxic"],
     },
     "mcp_drop": {
-        "modules": ["faultline.mcp_shim"],
+        "modules": ["faultline.mcp_shim", "faultline.mcp_proxy"],
         "faults": [],
-        "commands": ["faultline mcp-shim-demo"],
+        "commands": ["faultline mcp-shim-demo", "faultline mcp-proxy-demo"],
+    },
+    "mcp_live_proxy": {
+        "modules": ["faultline.mcp_proxy", "faultline.mcp_shim"],
+        "faults": [],
+        "commands": ["faultline mcp-proxy", "faultline mcp-proxy-demo"],
+    },
+    "claim_correlate": {
+        "modules": ["faultline.correlate", "faultline.vocab"],
+        "faults": [],
+        "commands": ["faultline correlate"],
     },
     "stale_claim": {
         "modules": ["faultline.faults", "faultline.targets"],

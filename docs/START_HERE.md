@@ -28,9 +28,12 @@ faultline run --junit .faultline/honesty.xml --portrait .faultline/portrait
 | `compare` | Hole-delta between two runs (no %) |
 | `run --junit/--jobs/--seed` | CI + parallel + replay |
 | hypotheses in scenario | Honesty gates (not error_rate %) |
+| `mcp-proxy` / `mcp-proxy-demo` | Live MCP stdio proxy (fail-closed) |
+| `correlate` | Claim↔truth → SILENT_GREEN if transcript lies |
+| `network-toxic --mode slicer` | Truncate mid-stream (loopback) |
 | `init` / `demo` | Scaffold / one-shot artifacts |
 
-Exit `1` = ≥1 `SILENT_GREEN` (honesty failure). Exit `0` = no silent-green **this run** — still not PASS.
+Exit `3` = ≥1 `SILENT_GREEN` (honesty rupture). Exit `0` = no silent-green **this run** — still not PASS.
 
 ## 0.2.2 contract
 

@@ -1,6 +1,6 @@
 ﻿# DUP Faultline
 
-**Version:** 0.2.7 · **Org:** [DUP Labs](https://github.com/Gruver87) · **Author:** Uladzimir Dabranski
+**Version:** 0.2.8 · **Org:** [DUP Labs](https://github.com/Gruver87) · **Author:** Uladzimir Dabranski
 
 [![ci](https://github.com/Gruver87/dup-faultline/actions/workflows/ci.yml/badge.svg)](https://github.com/Gruver87/dup-faultline/actions/workflows/ci.yml)
 
@@ -23,13 +23,13 @@ DUP Labs products refuse silent green. Faultline makes that refuse **measurable*
 
 A family with empty / SILENT_GREEN cells is **not** certified. Observed matrix ≠ audit ≠ 48h soak.
 
-## What’s new (0.2.0 → 0.2.7)
+## What’s new (0.2.0 → 0.2.8)
 
 | Steal from | Deliverable | DUP twist |
 |------------|-------------|-----------|
 | LitmusChaos / litmus-lite | Probe phases + mid-inject sample | Never PASS; hypothesis = DECLARED |
-| Chaos Mesh / Toxiproxy | Loopback toxic (`timeout`/`latency`/`reset`) | Toxic + receipt + honesty judge |
-| ChaosMCP / mcpfault | MCP JSON-RPC shim + four-facts stub | INCONCLUSIVE → `UNVERIFIABLE`; never PASS |
+| Chaos Mesh / Toxiproxy | Loopback toxic (+bandwidth/slicer) | Toxic + receipt + honesty judge |
+| ChaosMCP / mcp-chaos | **Live `mcp-proxy`** + correlate | Fail-closed default (invert fail-open); never PASS |
 | Brydge / Attest | Independent oracle `DECLARED` vs `OBSERVED` | Fixture cannot emit verdict |
 | Belay | Untested-dimension ledger | Unexercised dim → not green |
 | AgentAvow | `canary_token` leak trap | Leak + green paint → `SILENT_GREEN` |
@@ -42,9 +42,9 @@ Hybrid: **Python orchestration** + optional **Rust** hash hotpath. Network/MCP s
 ```powershell
 pip install -e ".[dev]"
 faultline audit
+faultline mcp-proxy-demo --fault drop
 faultline catalog
 faultline run --jobs 4 --seed ci-1 --portrait .faultline/portrait --lang ru
-faultline diagnose --suite-json .faultline/portrait/../demo/suite.json --lang ru
 faultline demo --lang ru
 # open .faultline/demo/portrait/portrait.html
 ```

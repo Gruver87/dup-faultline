@@ -8,7 +8,7 @@ authors:
     alias: Gruver87
 repository-code: "https://github.com/Gruver87/dup-faultline"
 license: MIT
-version: "0.2.7"
+version: "0.2.8"
 abstract: >-
   Honesty chaos choreographer for DUP Labs — injects scripted honesty faults
   and certifies fail-closed vs silent-green. Never PASS. Not a security audit.

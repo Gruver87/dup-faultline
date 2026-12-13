@@ -1,6 +1,6 @@
 # Full auditor analysis — Faultline vs peers (from zero)
 
-**Date:** 2026-12-13 · **Product under audit:** dup-faultline 0.2.5→0.2.6  
+**Date:** 2026-12-13 · **Product under audit:** dup-faultline 0.2.5→0.2.8  
 **Stance:** fail-closed · never PASS · ready=false · not soak
 
 ---
@@ -91,7 +91,8 @@ Peers in scope: **litmus-lite**, **Toxiproxy**, **ChaosMCP / mcpfault**, **Chaos
 8. Docs: this AUDIT.md + exit codes in HONESTY.md
 
 P1 progress in 0.2.7: bandwidth toxic, seed-stable receipts, honesty hypotheses, MCP `pipe_lines`, py.typed packaged.  
-Still open: full live MCP subprocess wrapper between client↔server.
+P1 closed in 0.2.8: **live `mcp-proxy`** (fail-closed default), `correlate`, slicer toxic, MCP `error`/`empty`/`duplicate`.  
+Still open (P2): Content-Length framed MCP transport (NDJSON first); HTTP streamable MCP.
 
 ---
 

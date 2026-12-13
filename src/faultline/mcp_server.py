@@ -134,6 +134,48 @@ TOOLS = [
             "additionalProperties": False,
         },
     },
+    {
+        "name": "faultline_mcp_proxy_demo",
+        "description": (
+            "Scripted live MCP stdio proxy (fail-closed). "
+            "Returns four_facts ledger. Never PASS."
+        ),
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "fault": {
+                    "type": "string",
+                    "enum": [
+                        "none",
+                        "drop",
+                        "delay",
+                        "corrupt",
+                        "error",
+                        "empty",
+                        "duplicate",
+                    ],
+                }
+            },
+            "additionalProperties": False,
+        },
+    },
+    {
+        "name": "faultline_correlate",
+        "description": (
+            "Claim↔truth correlate: transcript vs four_facts. "
+            "SILENT_GREEN if text claims success over failed ground truth. Never PASS."
+        ),
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "transcript": {"type": "string"},
+                "facts": {"type": "object"},
+                "lang": {"type": "string", "enum": ["en", "ru"]},
+            },
+            "required": ["transcript", "facts"],
+            "additionalProperties": False,
+        },
+    },
 ]
 
 
@@ -234,6 +276,32 @@ def _handle(name: str, args: Dict[str, Any]) -> Dict[str, Any]:
 
         return _tool_result(
             run_audit(with_selftest=not bool(args.get("no_selftest")))
+        )
+    if name == "faultline_mcp_proxy_demo":
+        import io
+
+        from faultline.mcp_proxy import demo_upstream_echo_once, run_mcp_proxy
+
+        fault = str(args.get("fault") or "drop")
+        ledger = run_mcp_proxy(
+            demo_upstream_echo_once(),
+            fault_kind=fault,
+            client_in=io.StringIO(
+                '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{}}\n'
+            ),
+            client_out=io.StringIO(),
+            timeout_sec=8.0,
+        )
+        return _tool_result(ledger)
+    if name == "faultline_correlate":
+        from faultline.correlate import correlate_transcript
+
+        return _tool_result(
+            correlate_transcript(
+                str(args.get("transcript") or ""),
+                args.get("facts") or {},
+                lang=str(args.get("lang") or "en"),
+            )
         )
     return {
         "content": [{"type": "text", "text": f"unknown tool: {name}"}],

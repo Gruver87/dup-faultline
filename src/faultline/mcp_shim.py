@@ -1,8 +1,12 @@
-"""MCP stdio JSON-RPC fault shim (ChaosMCP / mcpfault inspired).
+"""MCP stdio JSON-RPC fault shim (ChaosMCP / mcpfault / mcp-chaos inspired).
 
 Sits between client and upstream MCP server on stdio. Injects drop / delay /
-corrupt on matching tool responses. Local process only — not a network service.
-Verdict stays in Faultline oracle; shim only emits observations + receipts.
+corrupt / error / empty / duplicate on matching tool responses. Local process
+only — not a network service. Verdict stays in Faultline oracle; shim only
+emits observations + receipts.
+
+Fail-closed default: malformed JSON that looks like RPC is refused (not
+silently forwarded) when fail_closed=True — invert of mcp-chaos fail-open.
 """
 
 from __future__ import annotations
@@ -10,17 +14,27 @@ from __future__ import annotations
 import json
 import time
 from dataclasses import dataclass, field
-from typing import Any, Dict, Iterator, List, Optional  # List used by pipe_lines
+from typing import Any, Dict, Iterator, List, Optional
+
+FAULT_KINDS = frozenset(
+    {"none", "drop", "delay", "corrupt", "error", "empty", "duplicate"}
+)
 
 
 @dataclass
 class McpShimFault:
     """One inject rule for a JSON-RPC message stream."""
 
-    kind: str  # drop | delay | corrupt | none
+    kind: str  # drop | delay | corrupt | error | empty | duplicate | none
     delay_ms: int = 0
     match_method: Optional[str] = None  # e.g. tools/call
     applied: int = 0
+
+    def __post_init__(self) -> None:
+        if self.kind not in FAULT_KINDS:
+            raise ValueError(
+                f"unknown MCP shim fault kind {self.kind!r}; known={sorted(FAULT_KINDS)}"
+            )
 
 
 @dataclass
@@ -40,6 +54,8 @@ class McpStdioShim:
 
     fault: McpShimFault = field(default_factory=lambda: McpShimFault(kind="none"))
     observations: List[McpShimObservation] = field(default_factory=list)
+    fail_closed: bool = True  # DUP invert: refuse silent forward on parse chaos
+    internal_errors: int = 0
 
     def process_line(self, line: str) -> Optional[str]:
         """Return line to emit downstream, or None if dropped."""
@@ -49,8 +65,24 @@ class McpStdioShim:
         try:
             msg = json.loads(raw)
         except json.JSONDecodeError:
+            if self.fail_closed and ("jsonrpc" in raw.lower() or raw.startswith("{")):
+                self.internal_errors += 1
+                self.observations.append(
+                    McpShimObservation(
+                        request_id=None,
+                        method="(parse)",
+                        fault_kind="internal_refuse",
+                        upstream_forwarded=False,
+                        response_emitted=False,
+                        note="fail-closed: refused malformed JSON-RPC line",
+                    )
+                )
+                return None
             return line
         if not isinstance(msg, dict):
+            if self.fail_closed:
+                self.internal_errors += 1
+                return None
             return line
         # Responses have id + result/error, no method — fault on response path
         # when prior rule says so via applied counter on requests.
@@ -141,19 +173,77 @@ class McpStdioShim:
             )
             self.fault.applied -= 1
             return json.dumps(bad, ensure_ascii=False)
+        if kind == "error":
+            err = {
+                "jsonrpc": "2.0",
+                "id": rid,
+                "error": {
+                    "code": -32000,
+                    "message": "faultline.mcp_shim injected error",
+                    "data": {"__faultline_error": True},
+                },
+            }
+            self.observations.append(
+                McpShimObservation(
+                    request_id=rid,
+                    method="(response)",
+                    fault_kind="error",
+                    upstream_forwarded=True,
+                    response_emitted=True,
+                    note="replaced result with JSON-RPC error",
+                )
+            )
+            self.fault.applied -= 1
+            return json.dumps(err, ensure_ascii=False)
+        if kind == "empty":
+            empty = {"jsonrpc": "2.0", "id": rid, "result": {}}
+            self.observations.append(
+                McpShimObservation(
+                    request_id=rid,
+                    method="(response)",
+                    fault_kind="empty",
+                    upstream_forwarded=True,
+                    response_emitted=True,
+                    note="empty result — agent may invent success",
+                )
+            )
+            self.fault.applied -= 1
+            return json.dumps(empty, ensure_ascii=False)
+        if kind == "duplicate":
+            # Emit once here; caller/proxy may write twice. We return same body;
+            # observation marks duplicate intent for receipt.
+            self.observations.append(
+                McpShimObservation(
+                    request_id=rid,
+                    method="(response)",
+                    fault_kind="duplicate",
+                    upstream_forwarded=True,
+                    response_emitted=True,
+                    note="duplicate flag — proxy must write response twice",
+                )
+            )
+            self.fault.applied -= 1
+            # Marker prefix so proxy can detect duplicate without re-parsing intent
+            return "__FAULTLINE_DUP__" + raw
         return raw
 
     def process_stream(self, lines: Iterator[str]) -> Iterator[str]:
         for line in lines:
             out = self.process_line(line if line.endswith("\n") else line + "\n")
             if out is not None:
-                yield out if out.endswith("\n") else out + "\n"
+                if out.startswith("__FAULTLINE_DUP__"):
+                    body = out[len("__FAULTLINE_DUP__") :]
+                    body = body if body.endswith("\n") else body + "\n"
+                    yield body
+                    yield body
+                else:
+                    yield out if out.endswith("\n") else out + "\n"
 
     def pipe_lines(self, lines: List[str]) -> List[str]:
         """Live transformer over a batch of JSON-RPC lines (ChaosMCP pipe spirit)."""
         return list(self.process_stream(iter(lines)))
 
-    def four_facts_stub(
+    def four_facts(
         self,
         *,
         upstream_executed: bool,
@@ -167,5 +257,23 @@ class McpStdioShim:
             "response_ok": response_ok,
             "client_saw_ok": client_saw_ok,
             "ground_truth_ok": ground_truth_ok,
+            "internal_errors": self.internal_errors,
+            "fail_closed": self.fail_closed,
             "note": "Four facts are observations — Faultline never maps them to PASS.",
         }
+
+    # Back-compat alias
+    def four_facts_stub(
+        self,
+        *,
+        upstream_executed: bool,
+        response_ok: bool,
+        client_saw_ok: bool,
+        ground_truth_ok: bool,
+    ) -> Dict[str, Any]:
+        return self.four_facts(
+            upstream_executed=upstream_executed,
+            response_ok=response_ok,
+            client_saw_ok=client_saw_ok,
+            ground_truth_ok=ground_truth_ok,
+        )

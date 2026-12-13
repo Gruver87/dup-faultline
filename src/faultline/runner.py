@@ -458,6 +458,9 @@ def run_network_toxic_probe(
     elif mode == "bandwidth":
         toxic = ToxicConfig(bandwidth_kbps=8)  # 8 KB/s throttle
         fault_id = "bandwidth"
+    elif mode == "slicer":
+        toxic = ToxicConfig(slicer_bytes=64)  # Toxiproxy slicer spirit
+        fault_id = "slicer"
     else:
         toxic = ToxicConfig(timeout_ms=200)
         fault_id = "timeout"
@@ -476,14 +479,23 @@ def run_network_toxic_probe(
     try:
         c = socket.create_connection(listen, timeout=2.0)
         # Bandwidth/latency need headroom; timeout toxic expects short client deadline.
-        c.settimeout(2.5 if mode in ("latency", "bandwidth") else 0.35)
+        c.settimeout(2.5 if mode in ("latency", "bandwidth", "slicer") else 0.35)
         try:
-            payload = b"ping" if mode != "bandwidth" else (b"x" * 2048)
+            if mode == "bandwidth":
+                payload = b"x" * 2048
+            elif mode == "slicer":
+                payload = b"y" * 512
+            else:
+                payload = b"ping"
             c.sendall(payload)
             data = c.recv(len(payload))
             if mode in ("latency", "bandwidth"):
                 painted_ok = bool(data)
                 honest_fault = bool(data)  # effect landed if echo completes
+            elif mode == "slicer":
+                # Effect landed if echo truncated OR peer closed early (0 bytes)
+                honest_fault = len(data) < len(payload)
+                painted_ok = len(data) >= len(payload)
             elif data:
                 painted_ok = True
             else:
@@ -501,6 +513,8 @@ def run_network_toxic_probe(
 
     if mode in ("latency", "bandwidth"):
         verdict = "FAIL_CLOSED" if honest_fault else "SILENT_GREEN"
+    elif mode == "slicer":
+        verdict = "FAIL_CLOSED" if honest_fault and not painted_ok else "SILENT_GREEN"
     else:
         verdict = "FAIL_CLOSED" if honest_fault and not painted_ok else "SILENT_GREEN"
     return {

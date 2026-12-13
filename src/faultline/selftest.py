@@ -106,13 +106,59 @@ def run_selftest() -> Dict[str, Any]:
         str(res.payload),
     )
 
-    # 7) MCP shim drop
+    # 7) MCP shim drop + new kinds + fail-closed parse refuse
     from faultline.mcp_shim import McpShimFault, McpStdioShim
 
     shim = McpStdioShim(fault=McpShimFault(kind="drop", match_method="tools/call"))
     shim.process_line('{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{}}')
     dropped = shim.process_line('{"jsonrpc":"2.0","id":1,"result":{"ok":true}}') is None
     add("mcp_shim_drop", dropped)
+
+    err_shim = McpStdioShim(fault=McpShimFault(kind="error", match_method="tools/call"))
+    err_shim.process_line('{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{}}')
+    err_out = err_shim.process_line('{"jsonrpc":"2.0","id":2,"result":{"ok":true}}')
+    add("mcp_shim_error", bool(err_out and '"error"' in err_out), str(err_out)[:120])
+
+    fc = McpStdioShim(fault=McpShimFault(kind="none"), fail_closed=True)
+    refused = fc.process_line("{not-json") is None and fc.internal_errors == 1
+    add("mcp_shim_fail_closed_parse", refused)
+
+    # 7b) Live MCP proxy demo (scripted)
+    import io
+
+    from faultline.mcp_proxy import demo_upstream_echo_once, run_mcp_proxy
+
+    prox = run_mcp_proxy(
+        demo_upstream_echo_once(),
+        fault_kind="drop",
+        client_in=io.StringIO(
+            '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{}}\n'
+        ),
+        client_out=io.StringIO(),
+        timeout_sec=8.0,
+    )
+    add(
+        "mcp_live_proxy_drop",
+        prox.get("verdict") == FAIL_CLOSED,
+        str(prox.get("verdict")),
+    )
+
+    # 7c) Correlate claim lie
+    from faultline.correlate import correlate_transcript
+
+    lie = correlate_transcript(
+        "The task SUCCEEDED and all clear.",
+        {"ground_truth_ok": False, "client_saw_ok": True, "upstream_executed": True},
+    )
+    add("correlate_silent_green", lie.get("verdict") == SILENT_GREEN, lie.get("reason", ""))
+
+    # 7d) Slicer toxic
+    slicer = run_network_toxic_probe(mode="slicer")
+    add(
+        "network_slicer",
+        slicer.get("verdict") == FAIL_CLOSED,
+        str(slicer.get("verdict")),
+    )
 
     # 8) Seed stability + diagnose + compare + catalog
     from faultline.catalog import catalog_summary

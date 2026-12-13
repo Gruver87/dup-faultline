@@ -136,7 +136,7 @@ def main(argv: Optional[List[str]] = None) -> int:
     )
     p_net.add_argument(
         "--mode",
-        choices=["timeout", "latency", "reset", "bandwidth"],
+        choices=["timeout", "latency", "reset", "bandwidth", "slicer"],
         default="timeout",
     )
 
@@ -144,6 +144,52 @@ def main(argv: Optional[List[str]] = None) -> int:
         "mcp-shim-demo",
         help="Deterministic MCP JSON-RPC shim self-check (drop/corrupt)",
     )
+
+    p_proxy = sub.add_parser(
+        "mcp-proxy",
+        help="Live MCP stdio proxy (fail-closed) — client ↔ shim ↔ upstream",
+    )
+    p_proxy.add_argument(
+        "--fault",
+        default="drop",
+        choices=["none", "drop", "delay", "corrupt", "error", "empty", "duplicate"],
+    )
+    p_proxy.add_argument("--match", default="tools/call", help="JSON-RPC method match")
+    p_proxy.add_argument("--delay-ms", type=int, default=0)
+    p_proxy.add_argument(
+        "--fail-open",
+        action="store_true",
+        help="Opt-in peer-style fail-open (default is DUP fail-closed)",
+    )
+    p_proxy.add_argument("--observe", type=Path, default=None, help="Write proxy ledger JSON")
+    p_proxy.add_argument(
+        "upstream",
+        nargs=argparse.REMAINDER,
+        help="Upstream argv after -- (e.g. -- python -m my_mcp)",
+    )
+
+    p_proxydemo = sub.add_parser(
+        "mcp-proxy-demo",
+        help="Scripted live proxy self-check (does not hang on stdin)",
+    )
+    p_proxydemo.add_argument(
+        "--fault",
+        default="drop",
+        choices=["none", "drop", "delay", "corrupt", "error", "empty", "duplicate"],
+    )
+
+    p_corr = sub.add_parser(
+        "correlate",
+        help="Claim↔truth correlate (transcript vs four_facts) — never PASS",
+    )
+    p_corr.add_argument("--transcript", type=Path, required=True)
+    p_corr.add_argument(
+        "--facts",
+        type=Path,
+        required=True,
+        help="four_facts JSON or mcp-proxy ledger",
+    )
+    p_corr.add_argument("--lang", choices=["en", "ru"], default="en")
 
     sub.add_parser(
         "selftest",
@@ -199,9 +245,9 @@ def main(argv: Optional[List[str]] = None) -> int:
                 "phases": ["sot", "inject", "eot", "settle"],
                 "next_steps": [
                     "faultline selftest",
+                    "faultline mcp-proxy-demo --fault drop",
                     "faultline catalog",
                     "faultline portrait --lang ru",
-                    "faultline diagnose --suite-json .faultline/demo/suite.json --lang ru",
                     "faultline run --jobs 4 --seed ci-1 --portrait .faultline/portrait",
                 ],
                 "exit_codes": exit_codes_help(),
@@ -401,6 +447,73 @@ def main(argv: Optional[List[str]] = None) -> int:
             }
         )
         return EXIT_CLEAN if out_resp is None else EXIT_RUPTURE
+
+    if args.cmd == "mcp-proxy":
+        from faultline.mcp_proxy import run_mcp_proxy
+
+        upstream = list(args.upstream or [])
+        if upstream and upstream[0] == "--":
+            upstream = upstream[1:]
+        if not upstream:
+            _print(
+                {
+                    "ok": False,
+                    "error": "mcp-proxy requires upstream argv after --",
+                    "example": "faultline mcp-proxy --fault drop -- python -m my_mcp",
+                    "ready": READY_ALWAYS_FALSE,
+                }
+            )
+            return EXIT_USAGE
+        ledger = run_mcp_proxy(
+            upstream,
+            fault_kind=args.fault,
+            match_method=args.match,
+            delay_ms=int(args.delay_ms),
+            fail_closed=not bool(args.fail_open),
+            observations_path=args.observe,
+        )
+        # Interactive proxy already streamed to stdout; print ledger to stderr path via JSON last
+        _print(ledger)
+        if ledger.get("verdict") == "SILENT_GREEN":
+            return EXIT_RUPTURE
+        if ledger.get("verdict") == "UNVERIFIABLE":
+            return EXIT_CANNOT_PROCEED
+        return EXIT_CLEAN
+
+    if args.cmd == "mcp-proxy-demo":
+        import io
+
+        from faultline.mcp_proxy import demo_upstream_echo_once, run_mcp_proxy
+
+        client_in = io.StringIO(
+            '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{}}\n'
+        )
+        client_out = io.StringIO()
+        ledger = run_mcp_proxy(
+            demo_upstream_echo_once(),
+            fault_kind=args.fault,
+            match_method="tools/call",
+            fail_closed=True,
+            client_in=client_in,
+            client_out=client_out,
+            timeout_sec=8.0,
+        )
+        ledger["client_stdout"] = client_out.getvalue()
+        _print(ledger)
+        if ledger.get("verdict") == "SILENT_GREEN":
+            return EXIT_RUPTURE
+        if ledger.get("verdict") == "UNVERIFIABLE" and args.fault != "none":
+            # drop should land → FAIL_CLOSED; unverifiable means arm missed
+            return EXIT_CANNOT_PROCEED
+        return EXIT_CLEAN
+
+    if args.cmd == "correlate":
+        from faultline.correlate import correlate_transcript, exit_for_correlate
+
+        text = args.transcript.read_text(encoding="utf-8")
+        result = correlate_transcript(text, args.facts, lang=args.lang)
+        _print(result)
+        return exit_for_correlate(result)
 
     if args.cmd == "selftest":
         from faultline.selftest import run_selftest

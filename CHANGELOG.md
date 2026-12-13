@@ -1,5 +1,16 @@
 ﻿# Changelog — DUP Faultline
 
+## 0.2.8
+
+- Triple-auditor supremacy vs mcp-chaos / Toxiproxy / agentchaos:
+  - **`faultline mcp-proxy`** — live stdio client↔shim↔upstream (scripted `mcp-proxy-demo`)
+  - **Fail-closed by default** on proxy/shim internal errors (invert mcp-chaos fail-open); `--fail-open` opt-in
+  - MCP fault kinds: `error` / `empty` / `duplicate` (+ prior drop/delay/corrupt)
+  - **`faultline correlate`** — transcript claim vs four_facts → SILENT_GREEN rupture
+  - Network toxic **slicer** (truncate after N bytes, loopback + receipt)
+  - Catalog traps: `mcp_live_proxy`, `claim_correlate`
+- Soak / PASS: **not** claimed
+
 ## 0.2.7
 
 - Triple-auditor polish (Qwen/DeepSeek/principal consensus):

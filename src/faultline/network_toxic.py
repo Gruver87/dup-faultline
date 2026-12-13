@@ -19,6 +19,7 @@ class ToxicConfig:
     timeout_ms: int = 0  # 0 = off; stall after accept without forwarding
     reset_peer: bool = False  # accept then RST-like close without data
     bandwidth_kbps: int = 0  # 0 = off; throttle bytes/sec (Toxiproxy spirit)
+    slicer_bytes: int = 0  # 0 = off; forward at most N bytes then close (Toxiproxy slicer)
 
 
 class LoopbackToxicProxy:
@@ -103,6 +104,7 @@ class LoopbackToxicProxy:
                 client,
                 upstream,
                 bandwidth_kbps=int(self.toxic.bandwidth_kbps or 0),
+                slicer_bytes=int(self.toxic.slicer_bytes or 0),
             )
         except OSError:
             pass
@@ -118,6 +120,7 @@ class LoopbackToxicProxy:
         b: socket.socket,
         *,
         bandwidth_kbps: int = 0,
+        slicer_bytes: int = 0,
     ) -> None:
         a.setblocking(False)
         b.setblocking(False)
@@ -126,6 +129,7 @@ class LoopbackToxicProxy:
         chunk = 65536
         if bandwidth_kbps > 0:
             chunk = max(512, int(bandwidth_kbps * 1024 / 20))  # ~50ms slice
+        forwarded = 0
         try:
             while True:
                 r, _, x = select.select(sockets, [], sockets, 1.0)
@@ -141,9 +145,18 @@ class LoopbackToxicProxy:
                         return
                     if not data:
                         return
+                    if slicer_bytes > 0:
+                        remain = slicer_bytes - forwarded
+                        if remain <= 0:
+                            return
+                        if len(data) > remain:
+                            data = data[:remain]
                     try:
                         other.sendall(data)
                     except OSError:
+                        return
+                    forwarded += len(data)
+                    if slicer_bytes > 0 and forwarded >= slicer_bytes:
                         return
                     if bandwidth_kbps > 0:
                         # Treat value as KB/s (Toxiproxy bandwidth rate spirit).
