@@ -824,12 +824,12 @@ CATALOG: List[TrapEntry] = [
     ),
     TrapEntry(
         id="honesty_monitor",
-        title="Honesty Monitor run replay",
+        title="Honesty Monitor incident-rail",
         severity="P1",
         family="portrait",
         honesty_trap="Green dashboard hides inject timeline",
-        competitor_gap="mcp-chaos HTML report / litmus offline HTML",
-        dup_edge="scrubber of injects+verdicts — never PASS/%",
+        competitor_gap="mcp-chaos HTML / Harness timeline / fin1te incident rail",
+        dup_edge="status tiles + inject hatch rail — never PASS/%",
         implemented=True,
     ),
     TrapEntry(

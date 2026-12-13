@@ -782,6 +782,35 @@ def run_selftest() -> Dict[str, Any]:
     )
     add("github_annotations", "::error" in _ann and "not pass" in _ann.lower())
 
+    # 7x) 0.2.29 — incident-rail monitor face
+    from faultline.monitor import export_monitor_html as _mon_html
+
+    _mdoc = _mon_html(
+        {
+            "experiment_id": "fl_rail",
+            "events": [
+                {"i": 0, "t_ms": 0, "kind": "inject", "label": "drop", "fault_kind": "drop"},
+                {
+                    "i": 1,
+                    "t_ms": 1,
+                    "kind": "verdict",
+                    "label": "rupture",
+                    "verdict": SILENT_GREEN,
+                },
+            ],
+        },
+        lang="en",
+    )
+    add(
+        "monitor_incident_rail",
+        bool(
+            'id="rail"' in _mdoc
+            and "tiles" in _mdoc
+            and "never pass" in _mdoc.lower()
+            and "buildRail" in _mdoc
+        ),
+    )
+
     # 8) Seed stability + diagnose + compare + catalog
     from faultline.catalog import catalog_summary
     from faultline.compare import compare_signatures

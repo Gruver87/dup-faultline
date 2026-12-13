@@ -282,19 +282,50 @@ def build_monitor(
     return out
 
 
+def _monitor_counts(events: Sequence[Dict[str, Any]]) -> Dict[str, int]:
+    """Status tiles — counts only, never %."""
+    sg = fc = fog = inj = 0
+    for e in events:
+        v = str(e.get("verdict") or "")
+        k = str(e.get("kind") or "")
+        if v == "SILENT_GREEN":
+            sg += 1
+        elif v == "FAIL_CLOSED":
+            fc += 1
+        elif v in ("UNVERIFIABLE", "UNTESTED", "INJECT_FAILED"):
+            fog += 1
+        if k == "inject":
+            inj += 1
+    return {
+        "silent_green": sg,
+        "fail_closed": fc,
+        "fog": fog,
+        "injects": inj,
+        "events": len(events),
+    }
+
+
 def export_monitor_html(timeline: Dict[str, Any], *, lang: str = "en") -> str:
-    """Self-contained scrubber HTML — play/pause/scrub, no PASS chrome."""
+    """Self-contained scrubber HTML — incident-rail seismograph, no PASS chrome."""
     ru = lang.startswith("ru")
     title = "Faultline · Honesty Monitor" if not ru else "Faultline · Монитор честности"
     rem_h = "What to check" if not ru else "Что проверить"
     blurb = (
-        "Offline run replay. Scrub injects and verdicts. Remediation cards = hints, not autofix. Never PASS/%."
+        "Offline incident-rail replay. Status tiles first, then scrub injects and verdicts. "
+        "Remediation = hints, not autofix. Never PASS/%."
         if not ru
-        else "Офлайн-повтор. Листай инъекции и вердикты. Карточки = подсказки, не автофикс. Никогда PASS/%."
+        else "Офлайн incident-rail. Сначала статус-плитки, потом скраб инъекций и вердиктов. "
+        "Карточки = подсказки, не автофикс. Никогда PASS/%."
     )
+    tile_sg = "SILENT_GREEN" if not ru else "РАЗРЫВ"
+    tile_fc = "FAIL_CLOSED" if not ru else "СКАЛА"
+    tile_fog = "fog" if not ru else "туман"
+    tile_inj = "injects" if not ru else "инъекции"
+    rail_h = "Event rail" if not ru else "Рельс событий"
+    tl_h = "Timeline" if not ru else "Лента"
     events = timeline.get("events") or []
+    counts = _monitor_counts(events)
     payload = json.dumps(events, ensure_ascii=False)
-    # Escape for embedding in <script type="application/json">
     payload_safe = (
         payload.replace("<", "\\u003c")
         .replace(">", "\\u003e")
@@ -307,103 +338,201 @@ def export_monitor_html(timeline: Dict[str, Any], *, lang: str = "en") -> str:
 <head>
 <meta charset="utf-8"/>
 <meta name="viewport" content="width=device-width, initial-scale=1"/>
+<meta name="faultline-ready" content="false"/>
+<meta name="faultline-never" content="PASS"/>
 <title>{html.escape(title)}</title>
 <style>
 :root {{
-  --bg:#0b0f14; --panel:#121a24; --line:#243044; --text:#e8eef7; --muted:#8b9bb4;
-  --fc:#3dffa8; --sg:#ff5c7a; --uv:#f0c14a; --inj:#6eb6ff; --ph:#c4b5fd;
+  --bg:#09090b; --panel:#0c0c0e; --elev:#18181b; --line:#27272a;
+  --text:#fafafa; --muted:#a1a1aa; --dim:#71717a;
+  --fc:#34d399; --sg:#fb7185; --uv:#fbbf24; --inj:#818cf8; --ph:#c4b5fd;
+  --edge-fc:#059669; --edge-sg:#e11d48; --edge-uv:#d97706; --edge-inj:#4f46e5;
+  --radius:10px; --mono:ui-monospace,SFMono-Regular,Consolas,Menlo,monospace;
+  --sans:ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif;
 }}
 * {{ box-sizing:border-box; }}
 body {{
-  margin:0; font-family:ui-monospace,Consolas,Menlo,monospace;
-  background:var(--bg); color:var(--text); min-height:100vh;
+  margin:0; font-family:var(--sans); background:var(--bg); color:var(--text);
+  min-height:100vh; letter-spacing:-0.01em;
 }}
 header {{
-  padding:1.25rem 1.5rem; border-bottom:1px solid var(--line);
-  background:linear-gradient(180deg,#101820,var(--bg));
+  padding:1.35rem 1.5rem 1rem; border-bottom:1px solid var(--line);
+  background:
+    radial-gradient(900px 220px at 12% -40%, rgba(129,140,248,.14), transparent 55%),
+    linear-gradient(180deg,#0f0f12,var(--bg));
 }}
-h1 {{ margin:0 0 .35rem; font-size:1.25rem; font-weight:600; letter-spacing:.02em; }}
-.muted {{ color:var(--muted); font-size:.85rem; }}
+.brand {{
+  display:flex; flex-wrap:wrap; gap:.5rem .85rem; align-items:baseline;
+  margin-bottom:.45rem;
+}}
+h1 {{ margin:0; font-size:1.35rem; font-weight:650; letter-spacing:-0.02em; }}
+.tag {{
+  font:600 .72rem/1 var(--mono); color:var(--sg); text-transform:uppercase;
+  letter-spacing:.08em;
+}}
+.muted {{ color:var(--muted); font-size:.88rem; line-height:1.45; max-width:48rem; }}
+.meta {{
+  margin-top:.75rem; display:flex; flex-wrap:wrap; gap:.5rem; align-items:center;
+  font-family:var(--mono); font-size:.78rem; color:var(--dim);
+}}
 .badge {{
-  display:inline-block; padding:.12rem .45rem; border-radius:4px;
-  background:#3a1520; color:#ff8fa3; font-size:.75rem; margin-right:.35rem;
+  display:inline-block; padding:.18rem .5rem; border-radius:999px;
+  border:1px solid #3f1d2a; background:#1c1016; color:#fda4af; font-weight:600;
 }}
+.tiles {{
+  display:grid; grid-template-columns:repeat(auto-fit,minmax(132px,1fr));
+  gap:.65rem; margin-top:1rem;
+}}
+.tile {{
+  background:var(--elev); border:1px solid var(--line); border-radius:var(--radius);
+  padding:.75rem .85rem; border-left:3px solid var(--dim);
+}}
+.tile b {{
+  display:block; font:650 1.45rem/1.1 var(--mono); letter-spacing:-0.03em; margin:.2rem 0;
+}}
+.tile span {{ color:var(--dim); font-size:.7rem; text-transform:uppercase; letter-spacing:.07em; }}
+.tile.sg {{ border-left-color:var(--edge-sg); }} .tile.sg b {{ color:var(--sg); }}
+.tile.fc {{ border-left-color:var(--edge-fc); }} .tile.fc b {{ color:var(--fc); }}
+.tile.fog {{ border-left-color:var(--edge-uv); }} .tile.fog b {{ color:var(--uv); }}
+.tile.inj {{ border-left-color:var(--edge-inj); }} .tile.inj b {{ color:var(--inj); }}
 .shell {{
-  display:grid; grid-template-columns:minmax(280px,1fr) minmax(320px,1.2fr);
-  gap:0; min-height:calc(100vh - 7rem);
+  display:grid; grid-template-columns:minmax(300px,1.05fr) minmax(280px,0.95fr);
+  gap:0; min-height:calc(100vh - 11rem);
 }}
-@media (max-width:900px) {{ .shell {{ grid-template-columns:1fr; }} }}
-.panel {{ border-right:1px solid var(--line); padding:1rem 1.25rem; }}
-.panel:last-child {{ border-right:none; }}
+@media (max-width:920px) {{ .shell {{ grid-template-columns:1fr; }} }}
+.panel {{ border-right:1px solid var(--line); padding:1.1rem 1.25rem 1.5rem; }}
+.panel:last-child {{ border-right:none; background:rgba(24,24,27,.35); }}
+.panel h2 {{
+  margin:0 0 .75rem; font-size:.72rem; font-weight:600; color:var(--dim);
+  text-transform:uppercase; letter-spacing:.1em;
+}}
 .controls {{
-  display:flex; flex-wrap:wrap; gap:.5rem; align-items:center; margin:1rem 0;
+  display:flex; flex-wrap:wrap; gap:.45rem; align-items:center; margin:0 0 .85rem;
 }}
 button {{
-  background:#1a2738; color:var(--text); border:1px solid var(--line);
-  border-radius:6px; padding:.4rem .75rem; cursor:pointer; font:inherit;
+  background:var(--elev); color:var(--text); border:1px solid var(--line);
+  border-radius:8px; padding:.42rem .8rem; cursor:pointer;
+  font:600 .82rem/1 var(--sans);
 }}
-button:hover {{ background:#223348; }}
-button.active {{ border-color:var(--inj); }}
-input[type=range] {{ width:min(100%, 420px); accent-color:var(--inj); }}
+button:hover {{ background:#1f1f23; border-color:#3f3f46; }}
+button.active {{ border-color:var(--inj); box-shadow:0 0 0 1px rgba(129,140,248,.35); }}
+select {{
+  background:var(--elev); color:var(--text); border:1px solid var(--line);
+  border-radius:6px; padding:.25rem .4rem; font:inherit; color:var(--muted);
+}}
+.rail-wrap {{ margin:.35rem 0 1rem; }}
+.rail {{
+  position:relative; height:28px; background:var(--elev);
+  border:1px solid var(--line); border-radius:999px; overflow:hidden;
+}}
+.rail .impact {{
+  position:absolute; top:0; bottom:0; background:rgba(225,29,72,.18);
+  pointer-events:none;
+}}
+.rail .inj-band {{
+  position:absolute; top:0; bottom:0;
+  background:repeating-linear-gradient(
+    -45deg, rgba(79,70,229,.22), rgba(79,70,229,.22) 4px,
+    rgba(79,70,229,.08) 4px, rgba(79,70,229,.08) 8px);
+  pointer-events:none;
+}}
+.rail .tick {{
+  position:absolute; top:4px; width:8px; height:20px; margin-left:-4px;
+  border:0; padding:0; border-radius:3px; cursor:pointer; background:var(--dim);
+}}
+.rail .tick.sg {{ background:var(--sg); }}
+.rail .tick.fc {{ background:var(--fc); }}
+.rail .tick.uv {{ background:var(--uv); }}
+.rail .tick.inj {{ background:var(--inj); }}
+.rail .tick.ph {{ background:var(--ph); }}
+.rail .tick.cur {{
+  outline:2px solid #fff; outline-offset:1px; z-index:2;
+}}
+.rail-ends {{
+  display:flex; justify-content:space-between; margin-top:.35rem;
+  font:500 .72rem/1 var(--mono); color:var(--dim);
+}}
+input[type=range] {{
+  width:100%; accent-color:var(--inj); margin:.35rem 0 .15rem;
+}}
 .stage {{
-  background:var(--panel); border:1px solid var(--line); border-radius:10px;
-  padding:1.25rem; min-height:12rem; margin-bottom:1rem;
+  background:var(--panel); border:1px solid var(--line); border-radius:12px;
+  padding:1.15rem 1.2rem 1.2rem 1.15rem; min-height:13rem; margin-bottom:.75rem;
+  border-left:3px solid var(--line); transition:border-color .2s ease;
 }}
+.stage.edge-sg {{ border-left-color:var(--edge-sg); }}
+.stage.edge-fc {{ border-left-color:var(--edge-fc); }}
+.stage.edge-uv {{ border-left-color:var(--edge-uv); }}
+.stage.edge-inj {{ border-left-color:var(--edge-inj); }}
+.stage.edge-ph {{ border-left-color:var(--ph); }}
 .rem {{
-  background:#151c28; border:1px solid var(--line); border-radius:8px;
+  background:var(--elev); border:1px solid var(--line); border-radius:10px;
   padding:1rem; margin-top:1rem;
 }}
-.rem h3 {{ margin:0 0 .5rem; font-size:.95rem; color:var(--uv); }}
+.rem h3 {{ margin:0 0 .5rem; font-size:.92rem; color:var(--uv); }}
 .rem.p0 h3 {{ color:var(--sg); }}
 .rem.ok h3 {{ color:var(--fc); }}
-.rem ul {{ margin:.35rem 0; padding-left:1.2rem; }}
-.rem li {{ margin:.25rem 0; line-height:1.35; }}
+.rem ul {{ margin:.35rem 0; padding-left:1.15rem; }}
+.rem li {{ margin:.28rem 0; line-height:1.4; color:#e4e4e7; }}
 .kind {{
-  display:inline-block; font-size:.7rem; text-transform:uppercase;
-  letter-spacing:.06em; padding:.15rem .4rem; border-radius:3px; margin-bottom:.5rem;
+  display:inline-block; font:600 .68rem/1 var(--mono); text-transform:uppercase;
+  letter-spacing:.07em; padding:.22rem .45rem; border-radius:6px; margin-bottom:.55rem;
 }}
-.kind-inject {{ background:#0d2a4a; color:var(--inj); }}
-.kind-phase {{ background:#241f45; color:var(--ph); }}
-.kind-verdict {{ background:#1a2e24; color:var(--fc); }}
-.kind-verdict.sg {{ background:#3a1520; color:var(--sg); }}
-.kind-verdict.uv {{ background:#3a3010; color:var(--uv); }}
-.kind-observation,.kind-summary {{ background:#1a2030; color:var(--muted); }}
-.big {{ font-size:1.05rem; line-height:1.45; margin:.4rem 0; }}
-.meter {{
-  height:8px; background:#1a2030; border-radius:99px; overflow:hidden; margin:.75rem 0 0;
-}}
-.meter > i {{
-  display:block; height:100%; width:0%; background:linear-gradient(90deg,var(--inj),var(--ph));
-}}
+.kind-inject {{ background:#1e1b4b; color:var(--inj); }}
+.kind-phase {{ background:#2e1065; color:var(--ph); }}
+.kind-verdict {{ background:#052e1c; color:var(--fc); }}
+.kind-verdict.sg {{ background:#3f0a16; color:var(--sg); }}
+.kind-verdict.uv {{ background:#422006; color:var(--uv); }}
+.kind-observation,.kind-summary {{ background:#1c1c1f; color:var(--muted); }}
+.big {{ font-size:1.08rem; line-height:1.45; margin:.35rem 0; font-weight:550; }}
+.mono {{ font-family:var(--mono); font-size:.8rem; color:var(--dim); }}
 .list {{
-  max-height:calc(100vh - 10rem); overflow:auto; border:1px solid var(--line);
-  border-radius:8px;
+  max-height:calc(100vh - 12rem); overflow:auto; border:1px solid var(--line);
+  border-radius:12px; background:var(--panel);
 }}
 .row {{
-  padding:.55rem .7rem; border-bottom:1px solid var(--line); cursor:pointer;
-  display:grid; grid-template-columns:2.5rem 1fr; gap:.5rem; align-items:start;
+  padding:.6rem .75rem; border-bottom:1px solid var(--line); cursor:pointer;
+  display:grid; grid-template-columns:2.2rem 1fr; gap:.45rem; align-items:start;
+  font-size:.9rem;
 }}
-.row:hover {{ background:#152033; }}
-.row.cur {{ background:#1a2a3d; outline:1px solid #356; }}
-.row .ix {{ color:var(--muted); }}
+.row:hover {{ background:#141416; }}
+.row.cur {{ background:#1a1a1f; box-shadow:inset 3px 0 0 var(--inj); }}
+.row .ix {{ color:var(--dim); font-family:var(--mono); font-size:.75rem; padding-top:.15rem; }}
 .dot {{
-  display:inline-block; width:.55rem; height:.55rem; border-radius:50%;
-  margin-right:.35rem; vertical-align:middle;
+  display:inline-block; width:.5rem; height:.5rem; border-radius:50%;
+  margin-right:.4rem; vertical-align:middle;
 }}
 .dot-fc {{ background:var(--fc); }} .dot-sg {{ background:var(--sg); }}
 .dot-uv {{ background:var(--uv); }} .dot-inj {{ background:var(--inj); }}
 .dot-ph {{ background:var(--ph); }}
-footer {{ padding:1rem 1.5rem; border-top:1px solid var(--line); color:var(--muted); font-size:.8rem; }}
+footer {{
+  padding:1rem 1.5rem; border-top:1px solid var(--line); color:var(--dim);
+  font:500 .78rem/1.4 var(--mono);
+}}
+@media (prefers-reduced-motion: reduce) {{
+  .stage {{ transition:none; }}
+}}
 </style>
 </head>
 <body>
 <header>
-  <h1>{html.escape(title)}</h1>
+  <div class="brand">
+    <span class="tag">DUP · never PASS</span>
+    <h1>{html.escape(title)}</h1>
+  </div>
   <p class="muted">{html.escape(blurb)}</p>
-  <p>
+  <div class="meta">
     <span class="badge">ready=false</span>
-    <span class="muted">events={n} · experiment <code>{exp or "—"}</code> · faultline {html.escape(__version__)}</span>
-  </p>
+    <span>events={n}</span>
+    <span>experiment <code>{exp or "—"}</code></span>
+    <span>faultline {html.escape(__version__)}</span>
+  </div>
+  <div class="tiles" aria-label="honesty counts">
+    <div class="tile sg"><span>{html.escape(tile_sg)}</span><b>{counts["silent_green"]}</b></div>
+    <div class="tile fc"><span>{html.escape(tile_fc)}</span><b>{counts["fail_closed"]}</b></div>
+    <div class="tile fog"><span>{html.escape(tile_fog)}</span><b>{counts["fog"]}</b></div>
+    <div class="tile inj"><span>{html.escape(tile_inj)}</span><b>{counts["injects"]}</b></div>
+  </div>
 </header>
 <div class="shell">
   <section class="panel">
@@ -419,19 +548,22 @@ footer {{ padding:1rem 1.5rem; border-top:1px solid var(--line); color:var(--mut
         </select>
       </label>
     </div>
+    <div class="rail-wrap">
+      <div class="rail" id="rail" role="slider" aria-label="{html.escape(rail_h)}"></div>
+      <div class="rail-ends"><span>0</span><span id="railEnd">{max(0, n - 1)}</span></div>
+    </div>
     <input type="range" id="scrub" min="0" max="{max(0, n - 1)}" value="0" {'disabled' if n == 0 else ''}/>
-    <div class="meter"><i id="meter"></i></div>
     <div class="stage" id="stage">
       <div class="muted">No events — nothing to replay.</div>
     </div>
-    <p class="muted" id="hint">Keys: Space play/pause · ← → step · Home/End</p>
+    <p class="muted mono" id="hint">Space play/pause · ← → step · Home/End · click rail</p>
   </section>
   <section class="panel">
-    <h2 class="muted" style="margin-top:0;font-size:.9rem;">Timeline</h2>
+    <h2>{html.escape(tl_h)}</h2>
     <div class="list" id="list"></div>
   </section>
 </div>
-<footer>Honesty Monitor · offline HTML · no telemetry · never PASS · not soak</footer>
+<footer>Honesty Monitor · incident-rail · offline · no CDN · no telemetry · never PASS · not soak</footer>
 <script id="timeline-data" type="application/json">{payload_safe}</script>
 <script>
 (function () {{
@@ -439,7 +571,7 @@ footer {{ padding:1rem 1.5rem; border-top:1px solid var(--line); color:var(--mut
   const stage = document.getElementById("stage");
   const list = document.getElementById("list");
   const scrub = document.getElementById("scrub");
-  const meter = document.getElementById("meter");
+  const rail = document.getElementById("rail");
   const btnPlay = document.getElementById("btnPlay");
   const speedEl = document.getElementById("speed");
   let idx = 0;
@@ -448,16 +580,69 @@ footer {{ padding:1rem 1.5rem; border-top:1px solid var(--line); color:var(--mut
 
   function verdictClass(v) {{
     if (v === "SILENT_GREEN") return "sg";
-    if (v === "UNVERIFIABLE" || v === "UNTESTED") return "uv";
+    if (v === "UNVERIFIABLE" || v === "UNTESTED" || v === "INJECT_FAILED") return "uv";
+    if (v === "FAIL_CLOSED") return "fc";
+    return "";
+  }}
+  function tickClass(e) {{
+    const vc = verdictClass(e.verdict || "");
+    if (vc) return vc;
+    if (e.kind === "inject") return "inj";
+    if (e.kind === "phase") return "ph";
+    return "";
+  }}
+  function edgeClass(e) {{
+    const vc = verdictClass(e.verdict || "");
+    if (vc === "sg") return "edge-sg";
+    if (vc === "fc") return "edge-fc";
+    if (vc === "uv") return "edge-uv";
+    if (e.kind === "inject") return "edge-inj";
+    if (e.kind === "phase") return "edge-ph";
     return "";
   }}
   function dotClass(e) {{
-    if (e.verdict === "SILENT_GREEN") return "dot-sg";
-    if (e.verdict === "FAIL_CLOSED") return "dot-fc";
-    if (e.verdict === "UNVERIFIABLE" || e.verdict === "UNTESTED") return "dot-uv";
-    if (e.kind === "inject") return "dot-inj";
-    if (e.kind === "phase") return "dot-ph";
-    return "dot-inj";
+    const t = tickClass(e);
+    return t ? "dot-" + t : "dot-inj";
+  }}
+  function buildRail() {{
+    if (!events.length) {{ rail.innerHTML = ""; return; }}
+    const n = events.length;
+    let firstSg = -1, lastSg = -1;
+    const injRanges = [];
+    let injStart = -1;
+    events.forEach((e, i) => {{
+      if (e.verdict === "SILENT_GREEN") {{
+        if (firstSg < 0) firstSg = i;
+        lastSg = i;
+      }}
+      if (e.kind === "inject") {{
+        if (injStart < 0) injStart = i;
+      }} else if (injStart >= 0) {{
+        injRanges.push([injStart, i - 1]);
+        injStart = -1;
+      }}
+    }});
+    if (injStart >= 0) injRanges.push([injStart, n - 1]);
+    const parts = [];
+    if (firstSg >= 0) {{
+      const left = (firstSg / Math.max(1, n - 1)) * 100;
+      const width = ((lastSg - firstSg) / Math.max(1, n - 1)) * 100;
+      parts.push(`<div class="impact" style="left:${{left}}%;width:${{Math.max(width, 1.2)}}%"></div>`);
+    }}
+    injRanges.forEach(([a, b]) => {{
+      const left = (a / Math.max(1, n - 1)) * 100;
+      const width = ((b - a) / Math.max(1, n - 1)) * 100;
+      parts.push(`<div class="inj-band" style="left:${{left}}%;width:${{Math.max(width, 0.8)}}%"></div>`);
+    }});
+    events.forEach((e, i) => {{
+      const left = n <= 1 ? 50 : (i / (n - 1)) * 100;
+      const cls = tickClass(e);
+      parts.push(`<button type="button" class="tick ${{cls}}" data-i="${{i}}" style="left:${{left}}%" aria-label="event ${{i}}"></button>`);
+    }});
+    rail.innerHTML = parts.join("");
+    rail.querySelectorAll(".tick").forEach(t => {{
+      t.addEventListener("click", () => {{ stop(); show(+t.dataset.i); }});
+    }});
   }}
   function renderList() {{
     list.innerHTML = events.map((e, i) => {{
@@ -479,11 +664,10 @@ footer {{ padding:1rem 1.5rem; border-top:1px solid var(--line); color:var(--mut
     if (!events.length) return;
     idx = Math.max(0, Math.min(events.length - 1, i));
     scrub.value = String(idx);
-    const pct = events.length <= 1 ? 100 : (idx / (events.length - 1)) * 100;
-    meter.style.width = pct + "%";
     const e = events[idx];
     const vc = verdictClass(e.verdict || "");
     const kclass = "kind-" + (e.kind || "observation") + (e.kind === "verdict" && vc ? " " + vc : "");
+    stage.className = "stage " + edgeClass(e);
     let remHtml = "";
     const r = e.remediation;
     if (r && (r.checks || []).length) {{
@@ -499,12 +683,15 @@ footer {{ padding:1rem 1.5rem; border-top:1px solid var(--line); color:var(--mut
     stage.innerHTML = `
       <div class="kind ${{kclass}}">${{escapeHtml(e.kind || "")}}</div>
       <div class="big">${{escapeHtml(e.label || "")}}</div>
-      <div class="muted">t=${{e.t_ms}}ms · source=${{escapeHtml(e.source || "")}}
+      <div class="mono">t=${{e.t_ms}}ms · source=${{escapeHtml(e.source || "")}}
         ${{e.fault_kind ? " · fault=" + escapeHtml(e.fault_kind) : ""}}
         ${{e.verdict ? " · verdict=" + escapeHtml(e.verdict) : ""}}
         ${{e.target ? " · target=" + escapeHtml(e.target) : ""}}</div>
       <p>${{escapeHtml(e.detail || "")}}</p>
       ${{remHtml}}`;
+    rail.querySelectorAll(".tick").forEach(t => {{
+      t.classList.toggle("cur", +t.dataset.i === idx);
+    }});
     renderList();
   }}
   function stop() {{
@@ -540,6 +727,7 @@ footer {{ padding:1rem 1.5rem; border-top:1px solid var(--line); color:var(--mut
     if (ev.code === "Home") {{ stop(); show(0); }}
     if (ev.code === "End") {{ stop(); show(events.length - 1); }}
   }});
+  buildRail();
   show(0);
 }})();
 </script>

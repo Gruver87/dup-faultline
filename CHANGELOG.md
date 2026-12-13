@@ -1,5 +1,14 @@
 ﻿# Changelog — DUP Faultline
 
+## 0.2.29
+
+- **Honesty Monitor · Incident-rail Seismograph** — modern offline dashboard redesign
+  - Status tiles first (SILENT_GREEN / FAIL_CLOSED / fog / injects) — counts, never %
+  - Event rail with inject hatch + rupture impact band; clickable ticks
+  - Zinc tokens, stage status-edge, no CDN / no telemetry
+  - Triple deliberation: `docs/deliberation/triple_audit_0.2.29_dashboard.md`
+- Soak / PASS: **not** claimed
+
 ## 0.2.28
 
 - **Duplicate side-effect counter** — after disconnect/drop/in_doubt/timeout lost
