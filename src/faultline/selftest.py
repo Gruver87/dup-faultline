@@ -224,6 +224,27 @@ def run_selftest() -> Dict[str, Any]:
             str(doc.get("holes")),
         )
 
+    # 7g) Fixture four-facts + plan + http-mcp
+    from faultline.fault_plan import load_fault_plan, validate_fault_plan
+    from faultline.fixture import demo_lost_write_scenario
+    from faultline.http_mcp import run_http_mcp_demo
+
+    with tempfile.TemporaryDirectory(prefix="fl-fix-") as td4:
+        demo = demo_lost_write_scenario(Path(td4))
+        add(
+            "fixture_lost_write",
+            demo["judge"]["verdict"] == SILENT_GREEN,
+            str(demo["judge"].get("reason")),
+        )
+    plan_path = Path("examples/plan.timeout.toml")
+    if plan_path.is_file():
+        pv = validate_fault_plan(load_fault_plan(plan_path))
+        add("fault_plan_validate", bool(pv.get("ok")), str(pv.get("holes")))
+    else:
+        add("fault_plan_validate", False, "missing examples/plan.timeout.toml")
+    hm = run_http_mcp_demo(fault_kind="drop")
+    add("http_mcp_drop", hm.get("verdict") == FAIL_CLOSED, str(hm.get("verdict")))
+
     # 8) Seed stability + diagnose + compare + catalog
     from faultline.catalog import catalog_summary
     from faultline.compare import compare_signatures

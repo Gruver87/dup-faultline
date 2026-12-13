@@ -31,6 +31,13 @@ jobs:
           faultline network-toxic --mode limit_data
           faultline network-toxic --mode packet_slice
           faultline http-toxic --status 503
+          set +e
+          faultline fixture-demo --work /tmp/fl-fixture
+          fix=$?
+          set -e
+          test "$fix" -eq 3
+          faultline plan validate examples/plan.timeout.toml
+          faultline http-mcp --fault drop
           faultline validate --strict examples/scenario.quick.toml
           faultline run --target honest_seal --fault timeout --no-baseline --jobs 2 --seed ci-smoke --junit /tmp/fl-honesty.xml --sarif /tmp/fl-honesty.sarif.json --seal /tmp/fl-pack
           faultline replay /tmp/fl-pack

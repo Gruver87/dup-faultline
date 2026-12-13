@@ -71,6 +71,26 @@ EVIDENCE: Dict[str, Dict[str, Any]] = {
         "faults": [],
         "commands": ["faultline mcp-doctor"],
     },
+    "fixture_ground_truth": {
+        "modules": ["faultline.fixture"],
+        "faults": [],
+        "commands": ["faultline fixture-demo"],
+    },
+    "mcp_timeout": {
+        "modules": ["faultline.mcp_shim", "faultline.mcp_proxy"],
+        "faults": [],
+        "commands": ["faultline mcp-proxy-demo --fault timeout"],
+    },
+    "fault_plan": {
+        "modules": ["faultline.fault_plan"],
+        "faults": [],
+        "commands": ["faultline plan validate"],
+    },
+    "http_mcp_proxy": {
+        "modules": ["faultline.http_mcp"],
+        "faults": [],
+        "commands": ["faultline http-mcp"],
+    },
     "stale_claim": {
         "modules": ["faultline.faults", "faultline.targets"],
         "faults": ["stale_claim"],

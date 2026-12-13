@@ -134,6 +134,9 @@ def run_mcp_proxy(
     timeout_sec: Optional[float] = None,
     framed: bool = False,
     rate_budget: int = 0,
+    record_path: Optional[Path] = None,
+    plan_path: Optional[Path] = None,
+    fixture_dir: Optional[Path] = None,
 ) -> Dict[str, Any]:
     """Spawn upstream MCP server and proxy stdio through the honesty shim.
 
@@ -152,6 +155,16 @@ def run_mcp_proxy(
         rate_limit_remaining=int(rate_budget),
     )
     shim = McpStdioShim(fault=fault, fail_closed=fail_closed)
+    if plan_path is not None:
+        from faultline.fault_plan import PlanArmer, load_fault_plan
+
+        shim.plan_armer = PlanArmer(load_fault_plan(Path(plan_path)))
+    fixture_snap = None
+    if fixture_dir is not None:
+        from faultline.fixture import DiskFixture
+
+        DiskFixture(Path(fixture_dir))  # ensure exists
+        fixture_snap = str(fixture_dir)
     receipt = make_receipt(
         experiment_id=exp,
         fault_id=fault_kind,
@@ -254,6 +267,7 @@ def run_mcp_proxy(
             "delay",
             "rate_limit",
             "reorder",
+            "timeout",
         )
         and o.method == "(response)"
     )
@@ -282,6 +296,52 @@ def run_mcp_proxy(
         verdict = FAIL_CLOSED
 
     obs = [asdict(o) for o in shim.observations]
+    # Auto duplicate-write from tools/call observations that look like writes
+    dup_judge = None
+    try:
+        from faultline.dupwrite import (
+            ingest_observations,
+            judge_duplicate_writes,
+            looks_like_write,
+        )
+
+        write_rows = []
+        for o in obs:
+            note = str(o.get("note") or "")
+            method = str(o.get("method") or "")
+            if "tool=" in note:
+                # plan note: tool='write_file'
+                import re
+
+                m = re.search(r"tool='([^']+)'", note)
+                tool = m.group(1) if m else ""
+            else:
+                tool = method
+            if looks_like_write(tool):
+                write_rows.append(
+                    {
+                        "method": "tools/call",
+                        "tool": tool,
+                        "args": {"path": tool},
+                        "request_id": o.get("request_id"),
+                    }
+                )
+        if write_rows:
+            dup_judge = judge_duplicate_writes(
+                ingest_observations(write_rows, fault_active=fault_kind != "none")
+            )
+            if dup_judge.get("verdict") == SILENT_GREEN:
+                verdict = SILENT_GREEN
+    except (TypeError, ValueError, KeyError, ImportError):
+        dup_judge = None
+
+    if record_path is not None:
+        record_path = Path(record_path)
+        record_path.parent.mkdir(parents=True, exist_ok=True)
+        with record_path.open("a", encoding="utf-8") as fh:
+            for row in obs:
+                fh.write(json.dumps({"experiment_id": exp, **row}, ensure_ascii=False) + "\n")
+
     ledger: Dict[str, Any] = {
         "schema": "faultline.mcp_proxy.v1",
         "experiment_id": exp,
@@ -293,7 +353,11 @@ def run_mcp_proxy(
         "match_method": match_method,
         "fail_closed": fail_closed,
         "framed": framed,
+        "plan": str(plan_path) if plan_path else None,
+        "fixture_dir": fixture_snap,
+        "record": str(record_path) if record_path else None,
         "four_facts": facts,
+        "duplicate_writes": dup_judge,
         "observations": obs,
         "inject_receipt": receipt.as_dict(),
         "stderr_tail": stderr_tail,

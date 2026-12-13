@@ -94,7 +94,8 @@ P1 progress in 0.2.7: bandwidth toxic, seed-stable receipts, honesty hypotheses,
 P1 closed in 0.2.8: **live `mcp-proxy`** (fail-closed default), `correlate`, slicer→limit_data, MCP `error`/`empty`/`duplicate`.  
 P1/P2 closed in 0.2.9: Content-Length `--framed`, `packet_slice`/`slow_close`, `replay`, SARIF.  
 P0/P1 closed in 0.2.11: duplicate-write gate, MCP rate_limit/reorder, HTTP status-inject, mcp-doctor, `ci github`.  
-Still open (P2): HTTP streamable MCP; PyPI OIDC publish; Jepsen-style shrink.
+P0 closed in 0.2.12: fixture four-facts, MCP timeout, fault plan, mcp-wrap, loopback HTTP MCP.  
+Still open (P2): full Streamable-HTTP SSE event faults; PyPI OIDC; Jepsen shrink.
 
 ---
 

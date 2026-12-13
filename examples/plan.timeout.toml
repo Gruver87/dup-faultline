@@ -1,0 +1,21 @@
+# Declarative honesty fault plan — ChaosMCP / mcp-chaos spirit
+# faultline plan validate examples/plan.timeout.toml
+# faultline mcp-proxy --plan examples/plan.timeout.toml -- …
+
+seed = "plan-demo-1"
+max_faults = 8
+
+[[rules]]
+name = "timeout-first-write"
+tool = "write_file"
+inject = "timeout"
+occurrence = 1
+delay_ms = 50
+phase = "after_upstream"
+
+[[rules]]
+name = "drop-second-write"
+tool = "write_file"
+inject = "drop"
+occurrence = 2
+phase = "after_upstream"

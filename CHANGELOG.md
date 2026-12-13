@@ -1,5 +1,16 @@
 ﻿# Changelog — DUP Faultline
 
+## 0.2.12
+
+- Critical triple-auditor cut (ChaosMCP / mcp-chaos / litmus-lite):
+  - **`DiskFixture` + `judge_four_facts`** — ground truth writes (lost-response → dup)
+  - **`faultline fixture-demo`** — ChaosMCP lost-write reproducibility
+  - MCP shim **`timeout`** (hold then drop)
+  - Declarative **`faultline plan`** + `mcp-proxy --plan` / `--record` / `--fixture-dir`
+  - **`faultline mcp-wrap`** one-line MCP config drop-in
+  - **`faultline http-mcp`** loopback HTTP JSON-RPC proxy (fail-closed)
+- Soak / PASS: **not** claimed
+
 ## 0.2.11
 
 - Triple-auditor vs Toxiproxy / litmus-lite / mcp-chaos / agentchaos / Chaos Mesh:

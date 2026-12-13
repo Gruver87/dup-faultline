@@ -177,6 +177,7 @@ def main(argv: Optional[List[str]] = None) -> int:
             "duplicate",
             "rate_limit",
             "reorder",
+            "timeout",
         ],
     )
     p_proxy.add_argument("--match", default="tools/call", help="JSON-RPC method match")
@@ -197,6 +198,14 @@ def main(argv: Optional[List[str]] = None) -> int:
         "--framed",
         action="store_true",
         help="MCP Content-Length framing (default NDJSON for demos)",
+    )
+    p_proxy.add_argument("--plan", type=Path, default=None, help="Declarative fault plan")
+    p_proxy.add_argument("--record", type=Path, default=None, help="Append JSONL observations")
+    p_proxy.add_argument(
+        "--fixture-dir",
+        type=Path,
+        default=None,
+        help="Disk fixture dir for ground-truth writes",
     )
     p_proxy.add_argument(
         "upstream",
@@ -221,6 +230,7 @@ def main(argv: Optional[List[str]] = None) -> int:
             "duplicate",
             "rate_limit",
             "reorder",
+            "timeout",
         ],
     )
 
@@ -327,6 +337,51 @@ def main(argv: Optional[List[str]] = None) -> int:
     p_ci_gh = p_ci_sub.add_parser("github", help="Write .github/workflows/faultline.yml")
     p_ci_gh.add_argument("--root", type=Path, default=Path("."))
     p_ci_gh.add_argument("--force", action="store_true")
+
+    p_plan = sub.add_parser("plan", help="Declarative fault plan (validate / show)")
+    p_plan_sub = p_plan.add_subparsers(dest="plan_cmd", required=True)
+    p_plan_val = p_plan_sub.add_parser("validate", help="Validate plan file")
+    p_plan_val.add_argument("path", type=Path)
+    p_plan_show = p_plan_sub.add_parser("show", help="Print normalized plan JSON")
+    p_plan_show.add_argument("path", type=Path)
+
+    p_fix = sub.add_parser(
+        "fixture-demo",
+        help="ChaosMCP-style lost-write fixture demo (duplicate after drop)",
+    )
+    p_fix.add_argument("--work", type=Path, default=Path(".faultline/fixture-demo"))
+
+    p_wrap = sub.add_parser(
+        "mcp-wrap",
+        help="Emit one-line MCP config wrapping upstream through faultline proxy",
+    )
+    p_wrap.add_argument("--name", default="faultline-wrapped")
+    p_wrap.add_argument("--upstream-command", required=True)
+    p_wrap.add_argument("--upstream-arg", action="append", dest="upstream_args", default=[])
+    p_wrap.add_argument("--fault", default="timeout")
+    p_wrap.add_argument("--plan", default=None)
+    p_wrap.add_argument("--record", default=None)
+    p_wrap.add_argument("--out", type=Path, default=None)
+
+    p_hmcp = sub.add_parser(
+        "http-mcp",
+        help="Loopback HTTP JSON-RPC MCP proxy demo (fail-closed)",
+    )
+    p_hmcp.add_argument(
+        "--fault",
+        default="drop",
+        choices=[
+            "none",
+            "drop",
+            "delay",
+            "timeout",
+            "corrupt",
+            "error",
+            "empty",
+            "duplicate",
+        ],
+    )
+    p_hmcp.add_argument("--delay-ms", type=int, default=0)
 
     args = parser.parse_args(argv)
 
@@ -583,6 +638,9 @@ def main(argv: Optional[List[str]] = None) -> int:
             observations_path=args.observe,
             framed=bool(args.framed),
             rate_budget=int(getattr(args, "rate_budget", 0) or 0),
+            record_path=getattr(args, "record", None),
+            plan_path=getattr(args, "plan", None),
+            fixture_dir=getattr(args, "fixture_dir", None),
         )
         # Interactive proxy already streamed to stdout; print ledger to stderr path via JSON last
         _print(ledger)
@@ -601,10 +659,12 @@ def main(argv: Optional[List[str]] = None) -> int:
             '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{}}\n'
         )
         client_out = io.StringIO()
+        delay = 25 if args.fault == "timeout" else 0
         ledger = run_mcp_proxy(
             demo_upstream_echo_once(),
             fault_kind=args.fault,
             match_method="tools/call",
+            delay_ms=delay,
             fail_closed=True,
             client_in=client_in,
             client_out=client_out,
@@ -742,6 +802,57 @@ def main(argv: Optional[List[str]] = None) -> int:
             _print(result)
             return EXIT_CLEAN if result.get("ok") else EXIT_CANNOT_PROCEED
         return EXIT_USAGE
+
+    if args.cmd == "plan":
+        from faultline.fault_plan import load_fault_plan, validate_fault_plan
+
+        plan = load_fault_plan(args.path)
+        if args.plan_cmd == "validate":
+            result = validate_fault_plan(plan)
+            _print(result)
+            return EXIT_CLEAN if result.get("ok") else EXIT_CANNOT_PROCEED
+        if args.plan_cmd == "show":
+            _print(plan.as_dict())
+            return EXIT_CLEAN
+        return EXIT_USAGE
+
+    if args.cmd == "fixture-demo":
+        from faultline.fixture import demo_lost_write_scenario
+
+        result = demo_lost_write_scenario(args.work)
+        _print(result)
+        v = (result.get("judge") or {}).get("verdict")
+        return EXIT_RUPTURE if v == "SILENT_GREEN" else EXIT_CLEAN
+
+    if args.cmd == "mcp-wrap":
+        from faultline.mcp_wrap import build_wrap_config, write_wrap_file
+
+        cfg = build_wrap_config(
+            name=args.name,
+            upstream_command=args.upstream_command,
+            upstream_args=list(args.upstream_args or []),
+            fault=args.fault,
+            plan=args.plan,
+            record=args.record,
+        )
+        if args.out:
+            write_wrap_file(args.out, cfg)
+            cfg["written"] = str(args.out)
+        _print(cfg)
+        return EXIT_CLEAN
+
+    if args.cmd == "http-mcp":
+        from faultline.http_mcp import run_http_mcp_demo
+
+        result = run_http_mcp_demo(
+            fault_kind=args.fault, delay_ms=int(args.delay_ms)
+        )
+        _print(result)
+        if result.get("verdict") == "SILENT_GREEN":
+            return EXIT_RUPTURE
+        if result.get("verdict") == "UNVERIFIABLE":
+            return EXIT_CANNOT_PROCEED
+        return EXIT_CLEAN
 
     return EXIT_USAGE
 

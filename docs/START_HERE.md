@@ -37,6 +37,10 @@ faultline run --junit .faultline/honesty.xml --portrait .faultline/portrait
 | `http-toxic` | Loopback HTTP status-inject |
 | `mcp-doctor` | MCP config collisions / missing cmds |
 | `ci github` | Write honesty workflow (exit 3) |
+| `fixture-demo` | Lost-write ground truth (ChaosMCP spirit) |
+| `plan validate` | Declarative tool×occurrence faults |
+| `mcp-wrap` | One-line MCP config through proxy |
+| `http-mcp` | Loopback HTTP JSON-RPC MCP proxy |
 | `init` / `demo` | Scaffold / one-shot artifacts |
 
 Exit `3` = ≥1 `SILENT_GREEN` (honesty rupture). Exit `0` = no silent-green **this run** — still not PASS.

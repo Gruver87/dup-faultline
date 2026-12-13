@@ -14,7 +14,7 @@ from __future__ import annotations
 import json
 import time
 from dataclasses import dataclass, field
-from typing import Any, Dict, Iterator, List, Optional
+from typing import Any, Dict, Iterator, List, Optional  # Any: plan_armer
 
 FAULT_KINDS = frozenset(
     {
@@ -27,6 +27,7 @@ FAULT_KINDS = frozenset(
         "duplicate",
         "rate_limit",
         "reorder",
+        "timeout",  # delay then drop — mcp-chaos agent-trap
     }
 )
 
@@ -35,11 +36,13 @@ FAULT_KINDS = frozenset(
 class McpShimFault:
     """One inject rule for a JSON-RPC message stream."""
 
-    kind: str  # drop|delay|corrupt|error|empty|duplicate|rate_limit|reorder|none
+    kind: str  # drop|delay|corrupt|error|empty|duplicate|rate_limit|reorder|timeout|none
     delay_ms: int = 0
     match_method: Optional[str] = None  # e.g. tools/call
     applied: int = 0
     rate_limit_remaining: int = 0  # for rate_limit: allow N then error
+    # timeout default hold — tests override via delay_ms; prod-ish 30s
+    timeout_ms: int = 30_000
 
     def __post_init__(self) -> None:
         if self.kind not in FAULT_KINDS:
@@ -67,6 +70,7 @@ class McpStdioShim:
     observations: List[McpShimObservation] = field(default_factory=list)
     fail_closed: bool = True  # DUP invert: refuse silent forward on parse chaos
     internal_errors: int = 0
+    plan_armer: Any = None  # Optional PlanArmer — avoid cycle at import
 
     def process_line(self, line: str) -> Optional[str]:
         """Return line to emit downstream, or None if dropped."""
@@ -110,6 +114,31 @@ class McpStdioShim:
 
     def _on_request(self, msg: Dict[str, Any], raw: str) -> Optional[str]:
         method = str(msg.get("method") or "")
+        # Declarative plan: arm inject from tool name + occurrence
+        if self.plan_armer is not None and (
+            method == "tools/call" or method.endswith("tools/call")
+        ):
+            params = msg.get("params") or {}
+            tool = ""
+            if isinstance(params, dict):
+                tool = str(params.get("name") or "")
+            rule = self.plan_armer.on_tools_call(tool)
+            if rule is not None:
+                self.fault.kind = rule.inject
+                if rule.delay_ms:
+                    self.fault.delay_ms = int(rule.delay_ms)
+                self.observations.append(
+                    McpShimObservation(
+                        request_id=msg.get("id"),
+                        method=method,
+                        fault_kind=rule.inject,
+                        upstream_forwarded=True,
+                        response_emitted=True,
+                        note=f"plan rule {rule.name!r} armed tool={tool!r}",
+                    )
+                )
+                self.fault.applied += 1
+                return raw
         if self.fault.kind == "none" or not self._match(method):
             self.observations.append(
                 McpShimObservation(
@@ -162,6 +191,22 @@ class McpStdioShim:
                     upstream_forwarded=True,
                     response_emitted=False,
                     note="response dropped — client may retry / silent-green",
+                )
+            )
+            self.fault.applied -= 1
+            return None
+        if kind == "timeout":
+            # mcp-chaos spirit: hold long enough for agent timeout, then drop
+            hold = int(self.fault.delay_ms or self.fault.timeout_ms or 0)
+            time.sleep(max(0, hold) / 1000.0)
+            self.observations.append(
+                McpShimObservation(
+                    request_id=rid,
+                    method="(response)",
+                    fault_kind="timeout",
+                    upstream_forwarded=True,
+                    response_emitted=False,
+                    note="timeout hold then drop — blind-retry trap",
                 )
             )
             self.fault.applied -= 1
