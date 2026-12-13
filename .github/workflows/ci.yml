@@ -28,9 +28,11 @@ jobs:
           faultline audit
           faultline catalog
           faultline mcp-proxy-demo --fault drop
-          faultline network-toxic --mode slicer
+          faultline network-toxic --mode limit_data
+          faultline network-toxic --mode packet_slice
           faultline validate --strict examples/scenario.quick.toml
-          faultline run --target honest_seal --fault timeout --no-baseline --jobs 2 --seed ci-smoke --junit /tmp/fl-honesty.xml
+          faultline run --target honest_seal --fault timeout --no-baseline --jobs 2 --seed ci-smoke --junit /tmp/fl-honesty.xml --sarif /tmp/fl-honesty.sarif.json --seal /tmp/fl-pack
+          faultline replay /tmp/fl-pack
           faultline run --target honest_seal --fault timeout --no-baseline
           set +e
           faultline run --target silent_green --fault disk_full --no-baseline

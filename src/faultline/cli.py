@@ -102,6 +102,12 @@ def main(argv: Optional[List[str]] = None) -> int:
         default=None,
         help="Write honesty JUnit XML (failure=SILENT_GREEN)",
     )
+    p_run.add_argument(
+        "--sarif",
+        type=Path,
+        default=None,
+        help="Write SARIF 2.1 (SILENT_GREEN findings only)",
+    )
 
     p_explain = sub.add_parser("explain", help="Plain-language suite / verdict explanation")
     p_explain.add_argument("--suite-json", type=Path, required=True)
@@ -136,7 +142,16 @@ def main(argv: Optional[List[str]] = None) -> int:
     )
     p_net.add_argument(
         "--mode",
-        choices=["timeout", "latency", "reset", "bandwidth", "slicer"],
+        choices=[
+            "timeout",
+            "latency",
+            "reset",
+            "bandwidth",
+            "slicer",
+            "limit_data",
+            "slow_close",
+            "packet_slice",
+        ],
         default="timeout",
     )
 
@@ -162,6 +177,11 @@ def main(argv: Optional[List[str]] = None) -> int:
         help="Opt-in peer-style fail-open (default is DUP fail-closed)",
     )
     p_proxy.add_argument("--observe", type=Path, default=None, help="Write proxy ledger JSON")
+    p_proxy.add_argument(
+        "--framed",
+        action="store_true",
+        help="MCP Content-Length framing (default NDJSON for demos)",
+    )
     p_proxy.add_argument(
         "upstream",
         nargs=argparse.REMAINDER,
@@ -226,6 +246,19 @@ def main(argv: Optional[List[str]] = None) -> int:
         action="store_true",
         help="Skip invariant battery (catalog mapping only)",
     )
+
+    p_replay = sub.add_parser(
+        "replay",
+        help="Hermetic sealed-pack replay (verify + hypotheses, no re-inject)",
+    )
+    p_replay.add_argument("pack_dir", type=Path)
+
+    p_sarif = sub.add_parser(
+        "sarif",
+        help="Export suite JSON as SARIF 2.1 (SILENT_GREEN findings)",
+    )
+    p_sarif.add_argument("--suite-json", type=Path, required=True)
+    p_sarif.add_argument("--out", type=Path, default=None)
 
     args = parser.parse_args(argv)
 
@@ -328,6 +361,14 @@ def main(argv: Optional[List[str]] = None) -> int:
             args.junit.parent.mkdir(parents=True, exist_ok=True)
             args.junit.write_text(export_junit(suite), encoding="utf-8")
             suite["junit"] = str(args.junit)
+        if getattr(args, "sarif", None):
+            from faultline.sarif import export_sarif
+
+            args.sarif.parent.mkdir(parents=True, exist_ok=True)
+            args.sarif.write_text(
+                json.dumps(export_sarif(suite), indent=2) + "\n", encoding="utf-8"
+            )
+            suite["sarif"] = str(args.sarif)
         _print(suite)
         return exit_for_suite(suite)
 
@@ -471,6 +512,7 @@ def main(argv: Optional[List[str]] = None) -> int:
             delay_ms=int(args.delay_ms),
             fail_closed=not bool(args.fail_open),
             observations_path=args.observe,
+            framed=bool(args.framed),
         )
         # Interactive proxy already streamed to stdout; print ledger to stderr path via JSON last
         _print(ledger)
@@ -553,6 +595,28 @@ def main(argv: Optional[List[str]] = None) -> int:
         result = run_audit(with_selftest=not args.no_selftest)
         _print(result)
         return EXIT_CLEAN if result.get("ok") else EXIT_CANNOT_PROCEED
+
+    if args.cmd == "replay":
+        from faultline.replay import replay_pack
+
+        result = replay_pack(args.pack_dir)
+        _print(result)
+        return int(result.get("exit_hint") or EXIT_CANNOT_PROCEED)
+
+    if args.cmd == "sarif":
+        from faultline.sarif import export_sarif
+
+        suite = json.loads(args.suite_json.read_text(encoding="utf-8"))
+        doc = export_sarif(suite)
+        text = json.dumps(doc, indent=2) + "\n"
+        if args.out:
+            args.out.parent.mkdir(parents=True, exist_ok=True)
+            args.out.write_text(text, encoding="utf-8")
+            _print({"ok": True, "sarif": str(args.out), "findings": len(doc["runs"][0]["results"]), "ready": READY_ALWAYS_FALSE})
+        else:
+            sys.stdout.write(text)
+        silent = int((suite.get("summary") or {}).get("silent_green") or 0)
+        return EXIT_RUPTURE if silent > 0 else EXIT_CLEAN
 
     return EXIT_USAGE
 

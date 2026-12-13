@@ -1,5 +1,14 @@
 ﻿# Changelog — DUP Faultline
 
+## 0.2.9
+
+- Triple-auditor polish vs Toxiproxy / litmus / mcp-chaos CI face:
+  - Honesty rename: `limit_data` (+ `slicer` alias) vs real **`packet_slice`** + **`slow_close`**
+  - MCP proxy **`--framed`** Content-Length transport
+  - **`faultline replay`** hermetic pack verify + hypotheses (no re-inject)
+  - **`faultline sarif`** / `run --sarif` — SILENT_GREEN as SARIF 2.1 findings
+- Soak / PASS: **not** claimed
+
 ## 0.2.8
 
 - Triple-auditor supremacy vs mcp-chaos / Toxiproxy / agentchaos:

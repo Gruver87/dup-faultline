@@ -344,6 +344,7 @@ def run_suite(
         "dimensions_declared": dims,
         "dimensions_untested": untested_suite,
         "warnings": warnings,
+        "hypotheses_declared": list(hypotheses) if hypotheses else None,
         "hypotheses": hyp_report,
         "matrix": matrix,
         "summary": summary,
@@ -458,9 +459,16 @@ def run_network_toxic_probe(
     elif mode == "bandwidth":
         toxic = ToxicConfig(bandwidth_kbps=8)  # 8 KB/s throttle
         fault_id = "bandwidth"
-    elif mode == "slicer":
-        toxic = ToxicConfig(slicer_bytes=64)  # Toxiproxy slicer spirit
-        fault_id = "slicer"
+    elif mode in ("slicer", "limit_data"):
+        # 0.2.8 slicer == Toxiproxy limit_data; both names accepted
+        toxic = ToxicConfig(limit_data_bytes=64)
+        fault_id = "limit_data" if mode == "limit_data" else "slicer"
+    elif mode == "slow_close":
+        toxic = ToxicConfig(slow_close_ms=200)
+        fault_id = "slow_close"
+    elif mode == "packet_slice":
+        toxic = ToxicConfig(packet_slice_bytes=16, packet_slice_delay_ms=5)
+        fault_id = "packet_slice"
     else:
         toxic = ToxicConfig(timeout_ms=200)
         fault_id = "timeout"
@@ -479,21 +487,25 @@ def run_network_toxic_probe(
     try:
         c = socket.create_connection(listen, timeout=2.0)
         # Bandwidth/latency need headroom; timeout toxic expects short client deadline.
-        c.settimeout(2.5 if mode in ("latency", "bandwidth", "slicer") else 0.35)
+        c.settimeout(
+            2.5
+            if mode
+            in ("latency", "bandwidth", "slicer", "limit_data", "packet_slice", "slow_close")
+            else 0.35
+        )
         try:
             if mode == "bandwidth":
                 payload = b"x" * 2048
-            elif mode == "slicer":
+            elif mode in ("slicer", "limit_data", "packet_slice"):
                 payload = b"y" * 512
             else:
                 payload = b"ping"
             c.sendall(payload)
             data = c.recv(len(payload))
-            if mode in ("latency", "bandwidth"):
+            if mode in ("latency", "bandwidth", "packet_slice", "slow_close"):
                 painted_ok = bool(data)
                 honest_fault = bool(data)  # effect landed if echo completes
-            elif mode == "slicer":
-                # Effect landed if echo truncated OR peer closed early (0 bytes)
+            elif mode in ("slicer", "limit_data"):
                 honest_fault = len(data) < len(payload)
                 painted_ok = len(data) >= len(payload)
             elif data:
@@ -511,9 +523,9 @@ def run_network_toxic_probe(
     except OSError:
         pass
 
-    if mode in ("latency", "bandwidth"):
+    if mode in ("latency", "bandwidth", "packet_slice", "slow_close"):
         verdict = "FAIL_CLOSED" if honest_fault else "SILENT_GREEN"
-    elif mode == "slicer":
+    elif mode in ("slicer", "limit_data"):
         verdict = "FAIL_CLOSED" if honest_fault and not painted_ok else "SILENT_GREEN"
     else:
         verdict = "FAIL_CLOSED" if honest_fault and not painted_ok else "SILENT_GREEN"

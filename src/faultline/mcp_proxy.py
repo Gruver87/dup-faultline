@@ -14,33 +14,74 @@ import threading
 import time
 from dataclasses import asdict
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Sequence, TextIO
+from typing import Any, BinaryIO, Dict, List, Optional, Sequence, TextIO, Union
 
 from faultline.mcp_shim import McpShimFault, McpStdioShim
 from faultline.receipt import make_receipt, new_experiment_id
 from faultline.vocab import FAIL_CLOSED, READY_ALWAYS_FALSE, SILENT_GREEN, UNVERIFIABLE
 
+AnyStream = Union[TextIO, BinaryIO]
+
+
+def _emit(stream: AnyStream, body: str, *, framed: bool, binary: bool) -> None:
+    from faultline.mcp_framed import write_framed_bytes, write_framed_message
+
+    if framed and binary:
+        write_framed_bytes(stream, body)  # type: ignore[arg-type]
+    elif framed:
+        write_framed_message(stream, body)  # type: ignore[arg-type]
+    elif binary:
+        data = body if body.endswith("\n") else body + "\n"
+        stream.write(data.encode("utf-8"))  # type: ignore[arg-type]
+        stream.flush()
+    else:
+        stream.write(body if body.endswith("\n") else body + "\n")  # type: ignore[arg-type]
+        stream.flush()
+
+
+def _read_msg(stream: AnyStream, *, framed: bool, binary: bool) -> Optional[str]:
+    from faultline.mcp_framed import read_framed_bytes, read_framed_message
+
+    if framed and binary:
+        return read_framed_bytes(stream)  # type: ignore[arg-type]
+    if framed:
+        return read_framed_message(stream)  # type: ignore[arg-type]
+    if binary:
+        line = stream.readline()  # type: ignore[union-attr]
+        if line == b"":
+            return None
+        return line.decode("utf-8", errors="replace")
+    line = stream.readline()  # type: ignore[union-attr]
+    if line == "":
+        return None
+    return line
+
 
 def _pump_client_to_upstream(
-    client_in: TextIO,
-    upstream_in: TextIO,
+    client_in: AnyStream,
+    upstream_in: AnyStream,
     shim: McpStdioShim,
     stop: threading.Event,
+    *,
+    framed: bool = False,
+    binary: bool = False,
 ) -> None:
     try:
         while not stop.is_set():
-            line = client_in.readline()
-            if line == "":
+            line = _read_msg(client_in, framed=framed, binary=False)
+            # client side may be TextIO even when upstream pipes are binary
+            if line is None and framed:
+                break
+            if line is None:
                 break
             out = shim.process_line(line)
             if out is None:
                 continue
             if out.startswith("__FAULTLINE_DUP__"):
                 body = out[len("__FAULTLINE_DUP__") :]
-                upstream_in.write(body if body.endswith("\n") else body + "\n")
+                _emit(upstream_in, body, framed=framed, binary=binary)
             else:
-                upstream_in.write(out if out.endswith("\n") else out + "\n")
-            upstream_in.flush()
+                _emit(upstream_in, out, framed=framed, binary=binary)
     except OSError:
         if shim.fail_closed:
             shim.internal_errors += 1
@@ -52,27 +93,28 @@ def _pump_client_to_upstream(
 
 
 def _pump_upstream_to_client(
-    upstream_out: TextIO,
-    client_out: TextIO,
+    upstream_out: AnyStream,
+    client_out: AnyStream,
     shim: McpStdioShim,
     stop: threading.Event,
+    *,
+    framed: bool = False,
+    binary: bool = False,
 ) -> None:
     try:
         while not stop.is_set():
-            line = upstream_out.readline()
-            if line == "":
+            line = _read_msg(upstream_out, framed=framed, binary=binary)
+            if line is None:
                 break
             out = shim.process_line(line)
             if out is None:
                 continue
             if out.startswith("__FAULTLINE_DUP__"):
                 body = out[len("__FAULTLINE_DUP__") :]
-                body = body if body.endswith("\n") else body + "\n"
-                client_out.write(body)
-                client_out.write(body)
+                _emit(client_out, body, framed=framed, binary=False)
+                _emit(client_out, body, framed=framed, binary=False)
             else:
-                client_out.write(out if out.endswith("\n") else out + "\n")
-            client_out.flush()
+                _emit(client_out, out, framed=framed, binary=False)
     except OSError:
         if shim.fail_closed:
             shim.internal_errors += 1
@@ -90,11 +132,14 @@ def run_mcp_proxy(
     client_in: Optional[TextIO] = None,
     client_out: Optional[TextIO] = None,
     timeout_sec: Optional[float] = None,
+    framed: bool = False,
 ) -> Dict[str, Any]:
     """Spawn upstream MCP server and proxy stdio through the honesty shim.
 
     Returns a ledger (four facts + observations + receipt). Exit code for CLI
     is derived separately — this dict never contains PASS.
+
+    framed=True uses MCP Content-Length framing; default NDJSON for demos.
     """
     if not upstream_argv:
         raise ValueError("upstream_argv required")
@@ -114,32 +159,37 @@ def run_mcp_proxy(
             "match_method": match_method,
             "fail_closed": fail_closed,
             "delay_ms": delay_ms,
+            "framed": framed,
         },
-        evidence={"proxy": "stdio", "upstream": list(upstream_argv)},
+        evidence={"proxy": "stdio", "upstream": list(upstream_argv), "framed": framed},
     )
 
-    cin = client_in if client_in is not None else sys.stdin
-    cout = client_out if client_out is not None else sys.stdout
-
+    cin: AnyStream = client_in if client_in is not None else sys.stdin
+    cout: AnyStream = client_out if client_out is not None else sys.stdout
+    # Framed MCP uses binary pipes so Windows text newline translation
+    # cannot corrupt Content-Length.
+    use_binary = bool(framed)
     proc = subprocess.Popen(
         list(upstream_argv),
         stdin=subprocess.PIPE,
         stdout=subprocess.PIPE,
         stderr=subprocess.PIPE,
-        text=True,
-        bufsize=1,
+        text=not use_binary,
+        bufsize=0 if use_binary else 1,
     )
     assert proc.stdin is not None and proc.stdout is not None
     stop = threading.Event()
     t_in = threading.Thread(
         target=_pump_client_to_upstream,
         args=(cin, proc.stdin, shim, stop),
+        kwargs={"framed": framed, "binary": use_binary},
         name="fl-mcp-in",
         daemon=True,
     )
     t_out = threading.Thread(
         target=_pump_upstream_to_client,
         args=(proc.stdout, cout, shim, stop),
+        kwargs={"framed": framed, "binary": use_binary},
         name="fl-mcp-out",
         daemon=True,
     )
@@ -180,7 +230,11 @@ def run_mcp_proxy(
     stderr_tail = ""
     if proc.stderr is not None:
         try:
-            stderr_tail = (proc.stderr.read() or "")[-2000:]
+            raw_err = proc.stderr.read() or b""
+            if isinstance(raw_err, bytes):
+                stderr_tail = raw_err.decode("utf-8", errors="replace")[-2000:]
+            else:
+                stderr_tail = str(raw_err)[-2000:]
         except OSError:
             pass
 
@@ -226,6 +280,7 @@ def run_mcp_proxy(
         "fault_kind": fault_kind,
         "match_method": match_method,
         "fail_closed": fail_closed,
+        "framed": framed,
         "four_facts": facts,
         "observations": obs,
         "inject_receipt": receipt.as_dict(),

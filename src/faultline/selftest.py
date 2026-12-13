@@ -152,13 +152,35 @@ def run_selftest() -> Dict[str, Any]:
     )
     add("correlate_silent_green", lie.get("verdict") == SILENT_GREEN, lie.get("reason", ""))
 
-    # 7d) Slicer toxic
-    slicer = run_network_toxic_probe(mode="slicer")
-    add(
-        "network_slicer",
-        slicer.get("verdict") == FAIL_CLOSED,
-        str(slicer.get("verdict")),
+    # 7d) limit_data (0.2.8 slicer alias) + packet_slice
+    lim = run_network_toxic_probe(mode="limit_data")
+    add("network_limit_data", lim.get("verdict") == FAIL_CLOSED, str(lim.get("verdict")))
+    ps = run_network_toxic_probe(mode="packet_slice")
+    add("network_packet_slice", ps.get("verdict") == FAIL_CLOSED, str(ps.get("verdict")))
+
+    # 7e) Replay + SARIF
+    from faultline.replay import replay_pack
+    from faultline.sarif import export_sarif
+
+    with tempfile.TemporaryDirectory(prefix="fl-replay-") as td2:
+        s_rep = run_suite(
+            targets=["honest_seal"],
+            fault_ids=["disk_full"],
+            include_baseline=False,
+            seed="selftest-replay",
+            hypotheses=[{"id": "nr", "kind": "no_silent_green"}],
+        )
+        sealed_r = seal_suite(s_rep, Path(td2) / "pack")
+        rep = replay_pack(Path(sealed_r["out_dir"]))
+        add("pack_replay", bool(rep.get("ok")) and rep.get("hypotheses", {}).get("all_held") is True)
+    sar = export_sarif(
+        run_suite(
+            targets=["silent_green"],
+            fault_ids=["timeout"],
+            include_baseline=False,
+        )
     )
+    add("sarif_findings", len(sar["runs"][0]["results"]) >= 1)
 
     # 8) Seed stability + diagnose + compare + catalog
     from faultline.catalog import catalog_summary

@@ -30,7 +30,9 @@ faultline run --junit .faultline/honesty.xml --portrait .faultline/portrait
 | hypotheses in scenario | Honesty gates (not error_rate %) |
 | `mcp-proxy` / `mcp-proxy-demo` | Live MCP stdio proxy (fail-closed) |
 | `correlate` | Claim↔truth → SILENT_GREEN if transcript lies |
-| `network-toxic --mode slicer` | Truncate mid-stream (loopback) |
+| `network-toxic --mode limit_data|packet_slice` | Cap bytes / chunk+delay (loopback) |
+| `replay` | Hermetic sealed pack + hypotheses |
+| `sarif` / `run --sarif` | SILENT_GREEN → SARIF 2.1 findings |
 | `init` / `demo` | Scaffold / one-shot artifacts |
 
 Exit `3` = ≥1 `SILENT_GREEN` (honesty rupture). Exit `0` = no silent-green **this run** — still not PASS.

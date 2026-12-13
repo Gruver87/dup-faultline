@@ -3,7 +3,7 @@
   "name": "io.github.Gruver87/dup-faultline",
   "title": "DUP Faultline",
   "description": "Honesty chaos choreographer — certify fail-closed vs silent-green under injected faults. Never PASS. DUP Labs.",
-  "version": "0.2.8",
+  "version": "0.2.9",
   "repository": {
     "url": "https://github.com/Gruver87/dup-faultline",
     "source": "github"
@@ -12,7 +12,7 @@
     {
       "registryType": "pypi",
       "identifier": "dup-faultline",
-      "version": "0.2.8",
+      "version": "0.2.9",
       "runtimeHint": "uvx",
       "transport": { "type": "stdio" },
       "packageArguments": [

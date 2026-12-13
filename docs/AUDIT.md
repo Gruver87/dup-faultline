@@ -91,8 +91,9 @@ Peers in scope: **litmus-lite**, **Toxiproxy**, **ChaosMCP / mcpfault**, **Chaos
 8. Docs: this AUDIT.md + exit codes in HONESTY.md
 
 P1 progress in 0.2.7: bandwidth toxic, seed-stable receipts, honesty hypotheses, MCP `pipe_lines`, py.typed packaged.  
-P1 closed in 0.2.8: **live `mcp-proxy`** (fail-closed default), `correlate`, slicer toxic, MCP `error`/`empty`/`duplicate`.  
-Still open (P2): Content-Length framed MCP transport (NDJSON first); HTTP streamable MCP.
+P1 closed in 0.2.8: **live `mcp-proxy`** (fail-closed default), `correlate`, slicer→limit_data, MCP `error`/`empty`/`duplicate`.  
+P1/P2 closed in 0.2.9: Content-Length `--framed`, `packet_slice`/`slow_close`, `replay`, SARIF.  
+Still open (P2): HTTP streamable MCP; PyPI OIDC publish workflow.
 
 ---
 
