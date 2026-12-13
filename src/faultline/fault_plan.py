@@ -31,6 +31,8 @@ ALLOWED_INJECT = frozenset(
         "process_exit",
         "in_doubt",
         "fail_after",
+        "drop_field",
+        "notify_dup",
     }
 )
 
@@ -43,6 +45,8 @@ class FaultRule:
     occurrence: int = 1  # 1-based which matching call arms the fault
     delay_ms: int = 0
     phase: str = "after_upstream"  # after_upstream | before_upstream (honesty note)
+    episode: int = 1  # burst: consecutive responses to fault once armed
+    drop_field: str = "ok"
 
 
 @dataclass
@@ -147,6 +151,8 @@ def _parse_plan_mapping(data: Dict[str, Any]) -> FaultPlan:
                 occurrence=int(r.get("occurrence") or match.get("occurrence") or 1),
                 delay_ms=int(r.get("delay_ms") or r.get("delay") or 0),
                 phase=phase,
+                episode=int(r.get("episode") or r.get("burst") or r.get("count") or 1),
+                drop_field=str(r.get("drop_field") or r.get("field") or "ok"),
             )
         )
     return FaultPlan(

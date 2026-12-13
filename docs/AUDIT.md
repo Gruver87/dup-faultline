@@ -99,7 +99,8 @@ P0/P1 closed in 0.2.13: before_upstream/drop_request, truncate, assert-fixture, 
 P0/P1 closed in 0.2.14: replace, jitter, tool_error, process_exit, max_tool_calls.  
 P1 closed in 0.2.15: record redaction, http-mcp SSE framing, graceful SIGTERM→kill.  
 P0/P1 closed in 0.2.16: in_doubt, fail_after, plan shrink, corrupt-checkpoint, YAML plan aliases.  
-Still open (P2): full upstream Streamable-HTTP reverse-GET; PyPI OIDC.
+P0/P1 closed in 0.2.17: drop_field, notify_dup, episode burst, fuzz-seeds, PyPI OIDC workflow.  
+Still open (P2): full upstream Streamable-HTTP reverse-GET (loopback SSE exists).
 
 ---
 

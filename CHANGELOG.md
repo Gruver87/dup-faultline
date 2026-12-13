@@ -1,5 +1,15 @@
 ﻿# Changelog — DUP Faultline
 
+## 0.2.17
+
+- Triple-auditor vs havoc / agentchaos:
+  - MCP shim **`drop_field`** + `--drop-field`
+  - MCP shim **`notify_dup`** (notifications/*)
+  - Plan/shim **`episode`** burst (consecutive faults)
+  - **`faultline fuzz-seeds`** unique rupture classes (no %)
+  - GitHub Actions **`publish-pypi.yml`** OIDC trusted publishing
+- Soak / PASS: **not** claimed
+
 ## 0.2.16
 
 - Triple-auditor vs agentchaos / havoc / ChaosMCP:

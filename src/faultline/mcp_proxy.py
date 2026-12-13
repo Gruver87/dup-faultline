@@ -160,6 +160,8 @@ def run_mcp_proxy(
     fixture_dir: Optional[Path] = None,
     phase: str = "after_upstream",
     truncate_chars: int = 32,
+    episode: int = 1,
+    drop_field_name: str = "ok",
 ) -> Dict[str, Any]:
     """Spawn upstream MCP server and proxy stdio through the honesty shim.
 
@@ -178,6 +180,8 @@ def run_mcp_proxy(
         rate_limit_remaining=int(rate_budget),
         phase=phase if phase in ("after_upstream", "before_upstream") else "after_upstream",
         truncate_chars=int(truncate_chars or 32),
+        episode=max(1, int(episode or 1)),
+        drop_field_name=str(drop_field_name or "ok"),
     )
     shim = McpStdioShim(fault=fault, fail_closed=fail_closed)
     if plan_path is not None:
@@ -298,6 +302,8 @@ def run_mcp_proxy(
             "process_exit",
             "in_doubt",
             "fail_after",
+            "drop_field",
+            "notify_dup",
         )
         and o.method == "(response)"
     )

@@ -46,6 +46,7 @@ faultline run --junit .faultline/honesty.xml --portrait .faultline/portrait
 | `redact` | Strip secrets from JSONL records |
 | `http-mcp --sse` | Streamable-HTTP SSE event faults |
 | `shrink` | Jepsen-style minimal fault-plan reproducer |
+| `fuzz-seeds` | Unique honesty rupture classes (no %) |
 | `corrupt-checkpoint` | Flip bytes in durable checkpoint |
 | `network-toxic --mode packet_loss` | Every-N drop (Toxiproxy spirit) |
 | `init` / `demo` | Scaffold / one-shot artifacts |

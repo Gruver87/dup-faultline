@@ -166,6 +166,21 @@ EVIDENCE: Dict[str, Dict[str, Any]] = {
         "faults": [],
         "commands": ["faultline corrupt-checkpoint"],
     },
+    "drop_field": {
+        "modules": ["faultline.mcp_shim"],
+        "faults": [],
+        "commands": ["faultline mcp-proxy-demo --fault drop_field"],
+    },
+    "notify_dup": {
+        "modules": ["faultline.mcp_shim"],
+        "faults": [],
+        "commands": ["faultline mcp-proxy --fault notify_dup"],
+    },
+    "fuzz_seeds": {
+        "modules": ["faultline.fuzz_seeds"],
+        "faults": [],
+        "commands": ["faultline fuzz-seeds"],
+    },
     "stale_claim": {
         "modules": ["faultline.faults", "faultline.targets"],
         "faults": ["stale_claim"],

@@ -37,6 +37,8 @@ FAULT_KINDS = frozenset(
         "process_exit",  # kill upstream mid-flight
         "in_doubt",  # agentchaos: upstream ran, response dropped → uncertain
         "fail_after",  # havoc: upstream ran, client sees error (liar fail)
+        "drop_field",  # havoc: omit a result field
+        "notify_dup",  # duplicate notifications/* lines
     }
 )
 
@@ -56,6 +58,8 @@ class McpShimFault:
     truncate_chars: int = 32  # for truncate kind
     replace_payload: Optional[Dict[str, Any]] = None  # for replace
     jitter_seed: str = "faultline"  # deterministic jitter
+    drop_field_name: str = "ok"  # for drop_field
+    episode: int = 1  # consecutive matching responses to fault (burst)
 
     def __post_init__(self) -> None:
         if self.kind not in FAULT_KINDS:
@@ -122,9 +126,17 @@ class McpStdioShim:
     def _match(self, method: str) -> bool:
         if not self.fault.match_method:
             return True
-        return method == self.fault.match_method or method.endswith(
-            self.fault.match_method
-        )
+        m = self.fault.match_method
+        if method == m or method.endswith(m):
+            return True
+        # Prefix match for families like "notifications/"
+        if m.endswith("/") and method.startswith(m):
+            return True
+        if self.fault.kind == "notify_dup" and (
+            method.startswith("notifications/") or "/notifications/" in method
+        ):
+            return True
+        return False
 
     def _on_request(self, msg: Dict[str, Any], raw: str) -> Optional[str]:
         method = str(msg.get("method") or "")
@@ -142,6 +154,10 @@ class McpStdioShim:
                 self.fault.phase = str(rule.phase or "after_upstream")
                 if rule.delay_ms:
                     self.fault.delay_ms = int(rule.delay_ms)
+                if getattr(rule, "episode", 1):
+                    self.fault.episode = max(1, int(rule.episode))
+                if getattr(rule, "drop_field", None):
+                    self.fault.drop_field_name = str(rule.drop_field or "ok")
                 # before_upstream / drop_request: do not forward to server
                 if rule.inject == "drop_request" or rule.phase == "before_upstream":
                     if rule.inject == "process_exit":
@@ -185,7 +201,7 @@ class McpStdioShim:
                         note=f"plan rule {rule.name!r} armed tool={tool!r}",
                     )
                 )
-                self.fault.applied += 1
+                self.fault.applied += max(1, int(self.fault.episode or 1))
                 return raw
         if self.fault.kind == "none" or not self._match(method):
             self.observations.append(
@@ -198,6 +214,21 @@ class McpStdioShim:
                 )
             )
             return raw
+        if self.fault.kind == "notify_dup" and (
+            method.startswith("notifications/") or "/notifications/" in method
+        ):
+            self.observations.append(
+                McpShimObservation(
+                    request_id=msg.get("id"),
+                    method=method,
+                    fault_kind="notify_dup",
+                    upstream_forwarded=True,
+                    response_emitted=True,
+                    note="notification duplicate — proxy must emit twice",
+                )
+            )
+            self.fault.applied += 1
+            return "__FAULTLINE_DUP__" + raw
         # before_upstream on static fault
         if self.fault.kind == "drop_request" or self.fault.phase == "before_upstream":
             if self.fault.kind == "process_exit":
@@ -239,7 +270,9 @@ class McpStdioShim:
                 note="fault armed for matching response",
             )
         )
-        self.fault.applied += 1
+        # Episode/burst: arm N consecutive response faults
+        arm = max(1, int(self.fault.episode or 1))
+        self.fault.applied += arm
         return raw
 
     def _on_response(self, msg: Dict[str, Any], raw: str) -> Optional[str]:
@@ -310,6 +343,30 @@ class McpStdioShim:
             )
             self.fault.applied -= 1
             return json.dumps(err, ensure_ascii=False)
+        if kind == "drop_field":
+            bad = dict(msg)
+            field = str(self.fault.drop_field_name or "ok")
+            result = bad.get("result")
+            if isinstance(result, dict) and field in result:
+                result = dict(result)
+                result.pop(field, None)
+                result["__faultline_drop_field"] = field
+                bad["result"] = result
+            else:
+                bad["result"] = {"__faultline_drop_field": field}
+            self.observations.append(
+                McpShimObservation(
+                    request_id=rid,
+                    method="(response)",
+                    fault_kind="drop_field",
+                    upstream_forwarded=True,
+                    response_emitted=True,
+                    corrupt=True,
+                    note=f"drop_field {field!r} — schema-looking success",
+                )
+            )
+            self.fault.applied -= 1
+            return json.dumps(bad, ensure_ascii=False)
         if kind == "timeout":
             # mcp-chaos spirit: hold long enough for agent timeout, then drop
             hold = int(self.fault.delay_ms or self.fault.timeout_ms or 0)

@@ -37,7 +37,12 @@ jobs:
           set -e
           test "$fix" -eq 3
           faultline plan validate examples/plan.timeout.toml
+          faultline shrink --plan examples/plan.noisy_for_shrink.toml
+          faultline fuzz-seeds --plan examples/plan.noisy_for_shrink.toml --seeds 4
           faultline http-mcp --fault drop
+          faultline http-mcp --fault drop --sse
+          faultline mcp-proxy-demo --fault in_doubt
+          faultline mcp-proxy-demo --fault drop_field
           faultline validate --strict examples/scenario.quick.toml
           faultline run --target honest_seal --fault timeout --no-baseline --jobs 2 --seed ci-smoke --junit /tmp/fl-honesty.xml --sarif /tmp/fl-honesty.sarif.json --seal /tmp/fl-pack
           faultline replay /tmp/fl-pack

@@ -321,6 +321,21 @@ def run_selftest() -> Dict[str, Any]:
         cr = corrupt_checkpoint(ck, offset=1, nbytes=1)
         add("corrupt_checkpoint", cr.get("verdict") == FAIL_CLOSED)
 
+    # 7l) drop_field + notify_dup + fuzz
+    from faultline.fuzz_seeds import fuzz_plan_file
+
+    df = McpStdioShim(
+        fault=McpShimFault(kind="drop_field", match_method="tools/call", drop_field_name="ok")
+    )
+    df.process_line('{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{}}')
+    dout = df.process_line('{"jsonrpc":"2.0","id":1,"result":{"ok":true,"n":1}}')
+    add("mcp_drop_field", bool(dout and "__faultline_drop_field" in dout))
+    nd = McpStdioShim(fault=McpShimFault(kind="notify_dup", match_method="notifications/"))
+    nout = nd.process_line('{"jsonrpc":"2.0","method":"notifications/x","params":{}}')
+    add("mcp_notify_dup", bool(nout and nout.startswith("__FAULTLINE_DUP__")))
+    fz = fuzz_plan_file(Path("examples/plan.noisy_for_shrink.toml"), seeds=4)
+    add("fuzz_seeds", bool(fz.get("ok") and int(fz.get("rupture_classes") or 0) >= 1))
+
     # 8) Seed stability + diagnose + compare + catalog
     from faultline.catalog import catalog_summary
     from faultline.compare import compare_signatures

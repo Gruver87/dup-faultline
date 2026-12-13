@@ -187,9 +187,22 @@ def main(argv: Optional[List[str]] = None) -> int:
             "process_exit",
             "in_doubt",
             "fail_after",
+            "drop_field",
+            "notify_dup",
         ],
     )
     p_proxy.add_argument("--match", default="tools/call", help="JSON-RPC method match")
+    p_proxy.add_argument(
+        "--episode",
+        type=int,
+        default=1,
+        help="Burst: consecutive responses to fault once armed",
+    )
+    p_proxy.add_argument(
+        "--drop-field",
+        default="ok",
+        help="Field name for drop_field fault",
+    )
     p_proxy.add_argument(
         "--phase",
         choices=["after_upstream", "before_upstream"],
@@ -253,6 +266,8 @@ def main(argv: Optional[List[str]] = None) -> int:
             "process_exit",
             "in_doubt",
             "fail_after",
+            "drop_field",
+            "notify_dup",
         ],
     )
 
@@ -427,6 +442,15 @@ def main(argv: Optional[List[str]] = None) -> int:
         "--strategy", choices=["greedy", "bisect"], default="greedy"
     )
     p_shrink.add_argument("--max-iter", type=int, default=200)
+
+    p_fuzz = sub.add_parser(
+        "fuzz-seeds",
+        help="Scan seeds for unique honesty rupture classes (never %)",
+    )
+    p_fuzz.add_argument("--plan", type=Path, required=True)
+    p_fuzz.add_argument("--seeds", type=int, default=16)
+    p_fuzz.add_argument("--prefix", default="fl")
+    p_fuzz.add_argument("--no-shrink", action="store_true")
 
     p_ckpt = sub.add_parser(
         "corrupt-checkpoint",
@@ -728,6 +752,8 @@ def main(argv: Optional[List[str]] = None) -> int:
             plan_path=getattr(args, "plan", None),
             fixture_dir=getattr(args, "fixture_dir", None),
             phase=phase,
+            episode=int(getattr(args, "episode", 1) or 1),
+            drop_field_name=str(getattr(args, "drop_field", "ok") or "ok"),
         )
         # Interactive proxy already streamed to stdout; print ledger to stderr path via JSON last
         _print(ledger)
@@ -958,6 +984,18 @@ def main(argv: Optional[List[str]] = None) -> int:
             reproducer=args.reproducer,
             strategy=args.strategy,
             max_iter=int(args.max_iter),
+        )
+        _print(result)
+        return EXIT_CLEAN if result.get("ok") else EXIT_CANNOT_PROCEED
+
+    if args.cmd == "fuzz-seeds":
+        from faultline.fuzz_seeds import fuzz_plan_file
+
+        result = fuzz_plan_file(
+            args.plan,
+            seeds=int(args.seeds),
+            seed_prefix=str(args.prefix),
+            shrink=not bool(args.no_shrink),
         )
         _print(result)
         return EXIT_CLEAN if result.get("ok") else EXIT_CANNOT_PROCEED
