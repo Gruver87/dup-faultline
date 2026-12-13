@@ -125,8 +125,26 @@ Still open (P2 optional / refused): multi-hop non-loopback upstream (refused by 
 
 ---
 
-## 9. Verdict of this audit
+## 9. Verdict of this audit (historical 0.2.6)
 
 Faultline already leads on **honesty epistemology** (effect gate, seismograph, hole-delta).  
 Peers still lead on **CI ergonomics minutiae** (exit 3, strict typos, run-level junit, warning ledger).  
 0.2.6 closes those minutiae **without** adopting their passed-face — so they stay behind on the axis that matters for DUP.
+
+---
+
+## 10. Full re-audit @ 0.2.30 (triple: Qwen / DeepSeek / principal)
+
+**On-disk:** catalog **95/95** covered · selftest **ok** · 56 MCP shim kinds · Monitor incident-rail · finish-slice (baseline/wire/tasks-admit/safe-io) shipped.
+
+| Voice | Verdict |
+|-------|---------|
+| Qwen | No P0 honesty blockers; dogfood/LLM-bench only if thesis expands |
+| DeepSeek | Accept as finished seismograph for internal use; reject as audit firm / % bench |
+| Principal | **Finished for declared job.** Residual = adoption + doc micro, not new chaos kinds |
+
+**Critical needed?** No further protocol P0. Soft P1: SECURITY wording (fixed) + dogfood recipe in START_HERE (added). Docs micro closed in Unreleased: README Quick start exit `1→3` for SILENT_GREEN, PyPI/Glama badges, full MCP tools list, `docs/GLAMA.md`. P2 optional: portrait parity, persistence schedules, live SSE monitor, shim split.
+
+**Refuse still:** PASS/%, soak, remote URL, SaaS, K8s CRD-as-truth.
+
+Detail packs: `docs/deliberation/qwen_full_audit_0.2.30.md`, `deepseek_full_audit_0.2.30.md`, `principal_full_audit_0.2.30.md`.

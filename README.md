@@ -3,13 +3,14 @@
 **Version:** 0.2.30 · **Org:** [DUP Labs](https://github.com/Gruver87) · **Author:** Uladzimir Dabranski
 
 [![ci](https://github.com/Gruver87/dup-faultline/actions/workflows/ci.yml/badge.svg)](https://github.com/Gruver87/dup-faultline/actions/workflows/ci.yml)
+[![PyPI](https://img.shields.io/pypi/v/dup-faultline.svg)](https://pypi.org/project/dup-faultline/)
 
 **Honesty Seismograph** — inject scripted *honesty faults* and paint the **portrait of residual holes**: bedrock (`FAIL_CLOSED`) vs rupture (`SILENT_GREEN`).
 
 > Not a security audit firm. Not PASS. Not soak. `ready` is always `false`.  
 > Peers sell “passed” HTML. Faultline sells the seismograph of lies under stress.
 
-**Repo:** https://github.com/Gruver87/dup-faultline
+**Repo:** https://github.com/Gruver87/dup-faultline · **PyPI:** https://pypi.org/project/dup-faultline/
 
 ## Why
 
@@ -72,7 +73,9 @@ faultline mcp-shim-demo
 ```
 
 - Exit `0` — no `SILENT_GREEN` in this run (still not PASS).
-- Exit `1` — ≥1 `SILENT_GREEN` cell (honesty failure).
+- Exit `1` — could not proceed (validate / selftest / IO).
+- Exit `2` — usage / refused input.
+- Exit `3` — ≥1 `SILENT_GREEN` cell (honesty rupture — fail CI).
 
 Built-in targets: `honest_seal` (reference fail-closed), `silent_green` (deliberate liar for tests).
 
@@ -95,7 +98,11 @@ Dimensions: `network_toxic` (`faultline network-toxic`), `mcp_shim` (`faultline 
 }
 ```
 
-Tools: `faultline_doctor`, `faultline_list_faults`, `faultline_run_suite`, `faultline_verify_pack`, `faultline_matrix_md`, `faultline_network_toxic`, `faultline_explain`.
+Or after `pip install`: `"command": "dup-faultline-mcp"`. Same snippet from `faultline init` → `.mcp.json`.
+
+Tools: `faultline_doctor`, `faultline_list_faults`, `faultline_run_suite`, `faultline_verify_pack`, `faultline_matrix_md`, `faultline_network_toxic`, `faultline_explain`, `faultline_portrait`, `faultline_catalog`, `faultline_audit`, `faultline_mcp_proxy_demo`, `faultline_correlate`.
+
+**Glama:** claim via [`glama.json`](glama.json); build recipe [`docs/GLAMA.md`](docs/GLAMA.md). Glama grade ≠ PASS / soak.
 
 ## Consumer CI
 
@@ -112,16 +119,18 @@ Adapters for live family CLIs are roadmap — MVP ships fixture targets + pack f
 | Code | Meaning |
 |------|---------|
 | 0 | No SILENT_GREEN this run (still not PASS) |
-| 1 | Could not proceed |
-| 2 | Usage |
+| 1 | Could not proceed (validate / selftest / IO) |
+| 2 | Usage / refused input |
 | 3 | Honesty rupture (SILENT_GREEN) — fail CI |
 
 ## Docs
 
 - [`docs/START_HERE.md`](docs/START_HERE.md)
-- [`docs/AUDIT.md`](docs/AUDIT.md) — full peer audit
+- [`docs/HONESTY.md`](docs/HONESTY.md) — exit contract + banned vocab
+- [`docs/GLAMA.md`](docs/GLAMA.md) — Glama claim + Docker venv release
 - [`docs/PORTRAIT.md`](docs/PORTRAIT.md) — the unique face
-- [`docs/HONESTY.md`](docs/HONESTY.md)
+- [`docs/AUDIT.md`](docs/AUDIT.md) — full peer audit
+- [`SECURITY.md`](SECURITY.md)
 - [`CHANGELOG.md`](CHANGELOG.md)
 
 ## License

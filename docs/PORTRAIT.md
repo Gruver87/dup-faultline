@@ -30,3 +30,5 @@ faultline demo --lang ru   # includes portrait/
 ```
 
 `ready` is always `false`. A quiet seismograph is **not** PASS.
+
+Exit contract (same as CLI / [`HONESTY.md`](HONESTY.md)): `0` = no SILENT_GREEN this run; `3` = rupture. Never treat portrait HTML as PASS.

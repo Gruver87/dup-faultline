@@ -80,21 +80,47 @@ Exit `3` = ≥1 `SILENT_GREEN` (honesty rupture). Exit `0` = no silent-green **t
 - Phases: `sot` → `inject` → `eot` → `settle`.
 - Human report always lists what is **not** proved.
 
+## Dogfood — wrap *your* MCP (not only fixtures)
+
+Built-in `honest_seal` / `silent_green` prove the engine — they do **not** certify your product.
+
+```powershell
+# 1) Point Cursor/Claude config through the proxy (stdio)
+faultline mcp-wrap --help
+# 2) Or live proxy demo against a local upstream command
+faultline mcp-proxy --help
+# 3) After a recorded run:
+faultline monitor --record .faultline/record.jsonl --out .faultline/monitor --lang ru
+# 4) Optional CI regression on known lies:
+faultline run --scenario .faultline/scenario.toml --baseline-holes examples/baseline.known_holes.json
+```
+
+Exit `3` = new/unexpected `SILENT_GREEN`. Exit `0` ≠ PASS.
+
 ## MCP
+
+Prefer `uvx` (matches `server.json` / `faultline init`):
 
 ```json
 {
   "mcpServers": {
     "dup-faultline": {
-      "command": "dup-faultline-mcp"
+      "command": "uvx",
+      "args": ["--from", "dup-faultline", "dup-faultline-mcp"]
     }
   }
 }
 ```
 
-Or: `uvx --from dup-faultline dup-faultline-mcp` · or `faultline init` writes `.mcp.json`.
+Or after `pip install dup-faultline`: `"command": "dup-faultline-mcp"`.
 
-## Glama Docker (venv)
+Tools (stdio): `faultline_doctor`, `faultline_list_faults`, `faultline_run_suite`, `faultline_verify_pack`, `faultline_matrix_md`, `faultline_network_toxic`, `faultline_explain`, `faultline_portrait`, `faultline_catalog`, `faultline_audit`, `faultline_mcp_proxy_demo`, `faultline_correlate`.
+
+## Glama
+
+Listing: https://glama.ai/mcp/servers/Gruver87/dup-faultline · claim file `glama.json` · full recipe [`GLAMA.md`](GLAMA.md).
+
+Docker build steps (Admin → Dockerfile; Glama wraps CMD with `mcp-proxy --`):
 
 ```json
 [
@@ -103,4 +129,5 @@ Or: `uvx --from dup-faultline dup-faultline-mcp` · or `faultline init` writes `
 ]
 ```
 
-CMD: `["mcp-proxy", "--", "/opt/faultline/bin/dup-faultline-mcp"]`
+CMD arguments: `["/opt/faultline/bin/dup-faultline-mcp"]`  
+Effective: `mcp-proxy -- /opt/faultline/bin/dup-faultline-mcp`. Glama grade ≠ PASS / soak.
