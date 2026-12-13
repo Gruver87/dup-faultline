@@ -633,6 +633,36 @@ def main(argv: Optional[List[str]] = None) -> int:
     p_rec.add_argument("--out", type=Path, default=Path(".faultline/record-report"))
     p_rec.add_argument("--lang", choices=["en", "ru"], default="en")
 
+    p_mon = sub.add_parser(
+        "monitor",
+        help="Honesty Monitor — offline run replay / scrubber (never PASS, never %)",
+    )
+    p_mon.add_argument(
+        "--record",
+        type=Path,
+        default=None,
+        help="MCP proxy JSONL from --record",
+    )
+    p_mon.add_argument(
+        "--suite",
+        type=Path,
+        default=None,
+        help="Suite JSON (from faultline run --save-suite)",
+    )
+    p_mon.add_argument(
+        "--ledger",
+        type=Path,
+        default=None,
+        help="mcp-proxy observations ledger JSON",
+    )
+    p_mon.add_argument(
+        "--out",
+        type=Path,
+        default=Path(".faultline/monitor"),
+        help="Output dir (monitor.html + timeline.json)",
+    )
+    p_mon.add_argument("--lang", choices=["en", "ru"], default="en")
+
     args = parser.parse_args(argv)
 
     if args.cmd == "doctor":
@@ -1375,6 +1405,29 @@ def main(argv: Optional[List[str]] = None) -> int:
         from faultline.record_report import write_record_report
 
         result = write_record_report(args.record, args.out, lang=args.lang)
+        _print(result)
+        return EXIT_CLEAN if result.get("ok") else EXIT_CANNOT_PROCEED
+
+    if args.cmd == "monitor":
+        from faultline.monitor import write_monitor
+
+        if not args.record and not args.suite and not args.ledger:
+            _print(
+                {
+                    "ok": False,
+                    "ready": READY_ALWAYS_FALSE,
+                    "error": "need --record and/or --suite and/or --ledger",
+                    "note": "Nothing to replay — not PASS.",
+                }
+            )
+            return EXIT_USAGE
+        result = write_monitor(
+            args.out,
+            record_path=args.record,
+            suite_path=args.suite,
+            ledger_path=args.ledger,
+            lang=args.lang,
+        )
         _print(result)
         return EXIT_CLEAN if result.get("ok") else EXIT_CANNOT_PROCEED
 

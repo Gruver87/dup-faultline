@@ -823,6 +823,16 @@ CATALOG: List[TrapEntry] = [
         implemented=True,
     ),
     TrapEntry(
+        id="honesty_monitor",
+        title="Honesty Monitor run replay",
+        severity="P1",
+        family="portrait",
+        honesty_trap="Green dashboard hides inject timeline",
+        competitor_gap="mcp-chaos HTML report / litmus offline HTML",
+        dup_edge="scrubber of injects+verdicts — never PASS/%",
+        implemented=True,
+    ),
+    TrapEntry(
         id="stale_claim",
         title="Stale success after fault",
         severity="P1",

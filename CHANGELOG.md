@@ -1,5 +1,13 @@
 ﻿# Changelog — DUP Faultline
 
+## 0.2.26
+
+- **Honesty Monitor** — offline run replay / scrubber (`faultline monitor`)
+  - Timeline from MCP `--record` JSONL and/or suite JSON
+  - Self-contained `monitor.html`: play / pause / scrub / keyboard
+  - Inject + phase + verdict events; never PASS / never %
+- Soak / PASS: **not** claimed
+
 ## 0.2.25
 
 - Triple-auditor Wave B+C (Qwen / DeepSeek / principal):

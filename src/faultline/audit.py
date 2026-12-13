@@ -419,6 +419,11 @@ EVIDENCE: Dict[str, Dict[str, Any]] = {
         "faults": [],
         "commands": ["faultline policy-lab", "faultline task-holes"],
     },
+    "honesty_monitor": {
+        "modules": ["faultline.monitor"],
+        "faults": [],
+        "commands": ["faultline monitor --suite …", "faultline monitor --record …"],
+    },
     "stale_claim": {
         "modules": ["faultline.faults", "faultline.targets"],
         "faults": ["stale_claim"],

@@ -659,6 +659,63 @@ def run_selftest() -> Dict[str, Any]:
         and len(plab.get("matrix") or []) == 2,
     )
 
+    # 7u) 0.2.26 — Honesty Monitor scrubber
+    from faultline.monitor import export_monitor_html, timeline_from_record, write_monitor
+
+    mon_tl = timeline_from_record(
+        [
+            {
+                "method": "tools/call",
+                "fault_kind": "drop",
+                "upstream_forwarded": True,
+                "response_emitted": False,
+                "note": "selftest drop",
+            }
+        ],
+        final_verdict=FAIL_CLOSED,
+        experiment_id="selftest-mon",
+    )
+    mon_html = export_monitor_html(mon_tl, lang="en")
+    add(
+        "honesty_monitor_html",
+        bool(
+            mon_tl.get("events")
+            and "btnPlay" in mon_html
+            and "Honesty Monitor" in mon_html
+        ),
+    )
+    with tempfile.TemporaryDirectory() as _mtd:
+        _mres = write_monitor(
+            Path(_mtd) / "mon",
+            record_path=None,
+            suite={
+                "experiment_id": "selftest-suite-mon",
+                "cells": [
+                    {
+                        "target": "honest_seal",
+                        "fault_id": "timeout",
+                        "verdict": FAIL_CLOSED,
+                        "landing": "yes",
+                        "probes": {
+                            "sot": {"payload": {"ready": False}},
+                            "eot": {"payload": {"ready": False}},
+                            "settle": {"payload": {"ready": False}},
+                        },
+                    }
+                ],
+                "summary": {
+                    "silent_green": 0,
+                    "fail_closed": 1,
+                    "unverifiable": 0,
+                    "cells": 1,
+                },
+            },
+        )
+        add(
+            "honesty_monitor_write",
+            bool(_mres.get("ok") and int(_mres.get("event_count") or 0) >= 2),
+        )
+
     # 8) Seed stability + diagnose + compare + catalog
     from faultline.catalog import catalog_summary
     from faultline.compare import compare_signatures

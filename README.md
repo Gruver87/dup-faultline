@@ -1,6 +1,6 @@
 ﻿# DUP Faultline
 
-**Version:** 0.2.25 · **Org:** [DUP Labs](https://github.com/Gruver87) · **Author:** Uladzimir Dabranski
+**Version:** 0.2.26 · **Org:** [DUP Labs](https://github.com/Gruver87) · **Author:** Uladzimir Dabranski
 
 [![ci](https://github.com/Gruver87/dup-faultline/actions/workflows/ci.yml/badge.svg)](https://github.com/Gruver87/dup-faultline/actions/workflows/ci.yml)
 
@@ -23,7 +23,7 @@ DUP Labs products refuse silent green. Faultline makes that refuse **measurable*
 
 A family with empty / SILENT_GREEN cells is **not** certified. Observed matrix ≠ audit ≠ 48h soak.
 
-## What’s new (0.2.0 → 0.2.25)
+## What’s new (0.2.0 → 0.2.26)
 
 Original code and product goal (honesty seismograph: `SILENT_GREEN` vs `FAIL_CLOSED`). The table maps **prior art** in industry chaos / MCP tooling to what Faultline re-implements from scratch with a stricter honesty twist — not a fork of those projects.
 
@@ -49,6 +49,9 @@ faultline catalog
 faultline run --jobs 4 --seed ci-1 --portrait .faultline/portrait --lang ru
 faultline demo --lang ru
 # open .faultline/demo/portrait/portrait.html
+faultline run --target honest_seal --fault timeout --save-suite .faultline/suite.json
+faultline monitor --suite .faultline/suite.json --out .faultline/monitor
+# open .faultline/monitor/monitor.html — Honesty Monitor scrubber
 ```
 
 Point at a real CLI (JSON stdout contract — see `examples/command_target_check.py`):
