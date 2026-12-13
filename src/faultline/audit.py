@@ -186,6 +186,36 @@ EVIDENCE: Dict[str, Dict[str, Any]] = {
         "faults": [],
         "commands": ["faultline fuzz-seeds"],
     },
+    "server_episode": {
+        "modules": ["faultline.mcp_shim"],
+        "faults": [],
+        "commands": ["faultline mcp-proxy-demo --fault server_episode"],
+    },
+    "registry_inconsistency": {
+        "modules": ["faultline.mcp_shim"],
+        "faults": [],
+        "commands": ["faultline mcp-proxy-demo --fault registry_inconsistency"],
+    },
+    "mcp_schema_drift": {
+        "modules": ["faultline.mcp_shim"],
+        "faults": [],
+        "commands": ["faultline mcp-proxy-demo --fault schema_drift"],
+    },
+    "plan_probability": {
+        "modules": ["faultline.fault_plan"],
+        "faults": [],
+        "commands": ["faultline plan validate"],
+    },
+    "sse_last_event_id": {
+        "modules": ["faultline.http_mcp"],
+        "faults": [],
+        "commands": ["faultline http-mcp --reverse-get"],
+    },
+    "disk_fill_capped": {
+        "modules": ["faultline.disk_fill"],
+        "faults": [],
+        "commands": ["faultline disk-fill"],
+    },
     "stale_claim": {
         "modules": ["faultline.faults", "faultline.targets"],
         "faults": ["stale_claim"],

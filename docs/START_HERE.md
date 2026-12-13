@@ -49,6 +49,9 @@ faultline run --junit .faultline/honesty.xml --portrait .faultline/portrait
 | `shrink` | Jepsen-style minimal fault-plan reproducer |
 | `fuzz-seeds` | Unique honesty rupture classes (no %) |
 | `corrupt-checkpoint` | Flip bytes in durable checkpoint |
+| `disk-fill` | Capped loopback disk pressure (never PASS) |
+| `mcp-proxy-demo --fault server_episode` | Correlated multi-tool burst |
+| `mcp-proxy-demo --fault registry_inconsistency` | Ghost tool list≠call |
 | `network-toxic --mode packet_loss` | Every-N drop (Toxiproxy spirit) |
 | `init` / `demo` | Scaffold / one-shot artifacts |
 

@@ -1,0 +1,26 @@
+# Seed-stable probability + priority (ChaosMCP spirit) — never PASS.
+seed = "fl-019-demo"
+max_faults = 8
+
+[[rules]]
+name = "high_priority_error"
+tool = "write*"
+inject = "error"
+occurrence = 1
+priority = 10
+probability = 1.0
+
+[[rules]]
+name = "low_priority_drop"
+tool = "write*"
+inject = "drop"
+occurrence = 1
+priority = 1
+probability = 1.0
+
+[[rules]]
+name = "rare_corrupt"
+tool = "read"
+inject = "corrupt"
+occurrence = 1
+probability = 0.0

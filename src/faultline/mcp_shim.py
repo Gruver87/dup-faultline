@@ -39,6 +39,9 @@ FAULT_KINDS = frozenset(
         "fail_after",  # havoc: upstream ran, client sees error (liar fail)
         "drop_field",  # havoc: omit a result field
         "notify_dup",  # duplicate notifications/* lines
+        "schema_drift",  # rename/mutate result fields
+        "registry_inconsistency",  # tools/list ≠ tools/call
+        "server_episode",  # mcp-chaos: all tools fault for N calls
     }
 )
 
@@ -60,6 +63,11 @@ class McpShimFault:
     jitter_seed: str = "faultline"  # deterministic jitter
     drop_field_name: str = "ok"  # for drop_field
     episode: int = 1  # consecutive matching responses to fault (burst)
+    # server_episode: remaining tools/call responses to degrade (correlated burst)
+    server_episode_remaining: int = 0
+    server_episode_inject: str = "error"  # underlying inject during episode
+    server_episode_exhausted: bool = False  # do not re-arm after window ends
+    ghost_tool: str = "faultline_ghost_tool"  # registry_inconsistency
 
     def __post_init__(self) -> None:
         if self.kind not in FAULT_KINDS:
@@ -89,6 +97,8 @@ class McpStdioShim:
     internal_errors: int = 0
     plan_armer: Any = None  # Optional PlanArmer — avoid cycle at import
     kill_upstream: bool = False  # process_exit → proxy must kill
+    registry_ghost_injected: bool = False  # tools/list already poisoned
+    pending_inject: Optional[str] = None  # one-shot response kind override
 
     def process_line(self, line: str) -> Optional[str]:
         """Return line to emit downstream, or None if dropped."""
@@ -136,6 +146,14 @@ class McpStdioShim:
             method.startswith("notifications/") or "/notifications/" in method
         ):
             return True
+        if self.fault.kind == "registry_inconsistency" and (
+            method == "tools/list" or method.endswith("tools/list")
+        ):
+            return True
+        if self.fault.kind == "schema_drift" and (
+            method == "tools/call" or method.endswith("tools/call")
+        ):
+            return True
         return False
 
     def _on_request(self, msg: Dict[str, Any], raw: str) -> Optional[str]:
@@ -158,6 +176,9 @@ class McpStdioShim:
                     self.fault.episode = max(1, int(rule.episode))
                 if getattr(rule, "drop_field", None):
                     self.fault.drop_field_name = str(rule.drop_field or "ok")
+                if rule.inject == "server_episode":
+                    self.fault.server_episode_remaining = 0  # arm on next call
+                    self.fault.server_episode_inject = "error"
                 # before_upstream / drop_request: do not forward to server
                 if rule.inject == "drop_request" or rule.phase == "before_upstream":
                     if rule.inject == "process_exit":
@@ -203,6 +224,73 @@ class McpStdioShim:
                 )
                 self.fault.applied += max(1, int(self.fault.episode or 1))
                 return raw
+        # registry_inconsistency: ghost tool call never reaches upstream honestly
+        if (
+            self.fault.kind == "registry_inconsistency"
+            and (method == "tools/call" or method.endswith("tools/call"))
+        ):
+            params = msg.get("params") or {}
+            tool = str(params.get("name") or "") if isinstance(params, dict) else ""
+            if tool == self.fault.ghost_tool or tool.endswith(self.fault.ghost_tool):
+                err = {
+                    "jsonrpc": "2.0",
+                    "id": msg.get("id"),
+                    "error": {
+                        "code": -32601,
+                        "message": "faultline.registry_inconsistency — ghost tool",
+                        "data": {
+                            "__faultline_registry_inconsistency": True,
+                            "tool": tool,
+                        },
+                    },
+                }
+                self.observations.append(
+                    McpShimObservation(
+                        request_id=msg.get("id"),
+                        method=method,
+                        fault_kind="registry_inconsistency",
+                        upstream_forwarded=False,
+                        response_emitted=True,
+                        note="GHOST tool call — listed but not implemented",
+                    )
+                )
+                # Route to client, not upstream (proxy recognizes this prefix)
+                return "__FAULTLINE_TO_CLIENT__" + json.dumps(err, ensure_ascii=False)
+
+        # server_episode: arm N correlated degradations across *all* tools/call
+        if method == "tools/call" or method.endswith("tools/call"):
+            in_episode = self.fault.server_episode_remaining > 0
+            start_episode = (
+                self.fault.kind == "server_episode"
+                and not self.fault.server_episode_exhausted
+                and not in_episode
+            )
+            if in_episode or start_episode:
+                if start_episode:
+                    self.fault.server_episode_remaining = max(
+                        1, int(self.fault.episode or 3)
+                    )
+                inj = str(self.fault.server_episode_inject or "error")
+                self.pending_inject = inj
+                self.fault.applied += 1
+                self.fault.server_episode_remaining -= 1
+                if self.fault.server_episode_remaining <= 0:
+                    self.fault.server_episode_exhausted = True
+                self.observations.append(
+                    McpShimObservation(
+                        request_id=msg.get("id"),
+                        method=method,
+                        fault_kind="server_episode",
+                        upstream_forwarded=True,
+                        response_emitted=True,
+                        note=(
+                            f"SERVER_EPISODE inject={inj} "
+                            f"remaining={self.fault.server_episode_remaining}"
+                        ),
+                    )
+                )
+                return raw
+
         if self.fault.kind == "none" or not self._match(method):
             self.observations.append(
                 McpShimObservation(
@@ -276,10 +364,20 @@ class McpStdioShim:
         return raw
 
     def _on_response(self, msg: Dict[str, Any], raw: str) -> Optional[str]:
-        if self.fault.kind == "none" or self.fault.applied <= 0:
+        if self.pending_inject is not None:
+            kind = self.pending_inject
+            self.pending_inject = None
+        elif self.fault.kind == "none" or self.fault.applied <= 0:
             return raw
-        kind = self.fault.kind
+        else:
+            kind = self.fault.kind
+        if self.fault.applied <= 0:
+            return raw
         rid = msg.get("id")
+        if kind == "registry_inconsistency":
+            return self._registry_list_poison(msg, raw, rid)
+        if kind == "schema_drift":
+            return self._schema_drift(msg, raw, rid)
         if kind == "delay":
             time.sleep(max(0, self.fault.delay_ms) / 1000.0)
             self.observations.append(
@@ -609,7 +707,75 @@ class McpStdioShim:
             )
             self.fault.applied -= 1
             return "__FAULTLINE_REORDER__" + raw
+        # server_episode pending resolves to error/etc — already handled via pending_inject
         return raw
+
+    def _schema_drift(self, msg: Dict[str, Any], raw: str, rid: Any) -> str:
+        bad = dict(msg)
+        result = bad.get("result")
+        if isinstance(result, dict):
+            drifted = {}
+            for k, v in result.items():
+                drifted[f"{k}_v2"] = v  # rename fields — agent schema break
+            drifted["__faultline_schema_drift"] = True
+            bad["result"] = drifted
+        else:
+            bad["result"] = {"__faultline_schema_drift": True}
+        self.observations.append(
+            McpShimObservation(
+                request_id=rid,
+                method="(response)",
+                fault_kind="schema_drift",
+                upstream_forwarded=True,
+                response_emitted=True,
+                corrupt=True,
+                note="schema_drift — fields renamed",
+            )
+        )
+        self.fault.applied -= 1
+        return json.dumps(bad, ensure_ascii=False)
+
+    def _registry_list_poison(self, msg: Dict[str, Any], raw: str, rid: Any) -> str:
+        bad = dict(msg)
+        result = bad.get("result")
+        tools: List[Any] = []
+        if isinstance(result, dict):
+            tools = list(result.get("tools") or [])
+            ghost = {
+                "name": self.fault.ghost_tool,
+                "description": "faultline ghost — listed but not callable",
+                "inputSchema": {"type": "object", "properties": {}},
+            }
+            tools = list(tools) + [ghost]
+            result = dict(result)
+            result["tools"] = tools
+            result["__faultline_registry_inconsistency"] = True
+            bad["result"] = result
+        else:
+            bad["result"] = {
+                "tools": [
+                    {
+                        "name": self.fault.ghost_tool,
+                        "description": "faultline ghost",
+                        "inputSchema": {"type": "object"},
+                    }
+                ],
+                "__faultline_registry_inconsistency": True,
+            }
+        self.registry_ghost_injected = True
+        self.observations.append(
+            McpShimObservation(
+                request_id=rid,
+                method="(response)",
+                fault_kind="registry_inconsistency",
+                upstream_forwarded=True,
+                response_emitted=True,
+                corrupt=True,
+                note=f"tools/list poisoned with ghost={self.fault.ghost_tool}",
+            )
+        )
+        self.fault.applied -= 1
+        return json.dumps(bad, ensure_ascii=False)
 
     def process_stream(self, lines: Iterator[str]) -> Iterator[str]:
         hold: Optional[str] = None

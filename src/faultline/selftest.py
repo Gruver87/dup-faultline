@@ -349,6 +349,64 @@ def run_selftest() -> Dict[str, Any]:
         bool(rev_ok.get("client_saw_ok") and rev_ok.get("with_upstream")),
     )
 
+    # 7n) 0.2.19 — episode / registry / schema_drift / plan / disk / resume
+    from faultline.disk_fill import fill_disk_capped
+    from faultline.fault_plan import FaultPlan, FaultRule, PlanArmer
+    from faultline.http_mcp import _resume_after
+
+    ep = McpStdioShim(
+        fault=McpShimFault(kind="server_episode", match_method=None, episode=1)
+    )
+    ep.process_line(
+        '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"a"}}'
+    )
+    ep_out = ep.process_line('{"jsonrpc":"2.0","id":1,"result":{"ok":true}}')
+    add("mcp_server_episode", bool(ep_out and "error" in ep_out))
+    sd = McpStdioShim(fault=McpShimFault(kind="schema_drift", match_method="tools/call"))
+    sd.process_line('{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{}}')
+    sd_out = sd.process_line('{"jsonrpc":"2.0","id":1,"result":{"ok":true}}')
+    add("mcp_schema_drift_shim", bool(sd_out and "__faultline_schema_drift" in sd_out))
+    rg = McpStdioShim(
+        fault=McpShimFault(kind="registry_inconsistency", match_method="tools/list")
+    )
+    rg.process_line('{"jsonrpc":"2.0","id":1,"method":"tools/list","params":{}}')
+    rg_list = rg.process_line(
+        '{"jsonrpc":"2.0","id":1,"result":{"tools":[{"name":"real"}]}}'
+    )
+    add("mcp_registry_list_poison", bool(rg_list and "faultline_ghost_tool" in rg_list))
+    armer = PlanArmer(
+        FaultPlan(
+            seed="selftest-019",
+            rules=[
+                FaultRule(
+                    name="hi",
+                    tool="x*",
+                    inject="error",
+                    occurrence=1,
+                    priority=5,
+                    probability=1.0,
+                ),
+                FaultRule(
+                    name="lo",
+                    tool="x*",
+                    inject="drop",
+                    occurrence=1,
+                    priority=1,
+                    probability=1.0,
+                ),
+            ],
+        )
+    )
+    hit = armer.on_tools_call("xyz")
+    add("plan_priority", bool(hit and hit.name == "hi"))
+    add(
+        "sse_resume_after",
+        [e["id"] for e in _resume_after([{"id": "1"}, {"id": "2"}], "1")] == ["2"],
+    )
+    with tempfile.TemporaryDirectory(prefix="fl-disk-st-") as td8:
+        df = fill_disk_capped(Path(td8), nbytes=1024)
+        add("disk_fill_capped", df.get("verdict") == FAIL_CLOSED)
+
     # 8) Seed stability + diagnose + compare + catalog
     from faultline.catalog import catalog_summary
     from faultline.compare import compare_signatures

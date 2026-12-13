@@ -126,12 +126,24 @@ class _Handler(BaseHTTPRequestHandler):
     def log_message(self, fmt: str, *args: Any) -> None:  # noqa: A003
         return
 
+    def do_DELETE(self) -> None:  # noqa: N802
+        """Terminate MCP session (Streamable HTTP session id)."""
+        sid = self.headers.get("Mcp-Session-Id") or ""
+        if not sid and not self.server.session_id:
+            self._refuse(400, "Mcp-Session-Id required for DELETE")
+            return
+        self.server.session_closed = True
+        self.server.session_id = ""
+        self.send_response(204)
+        self.end_headers()
+        self.server.hits += 1
+
     def do_GET(self) -> None:  # noqa: N802
         """Reverse-GET SSE — MCP Listening for Messages from the Server."""
         accept = (self.headers.get("Accept") or "").lower()
         if "text/event-stream" not in accept:
             self.send_response(405)
-            self.send_header("Allow", "GET, POST")
+            self.send_header("Allow", "GET, POST, DELETE")
             self.send_header("Content-Type", "application/json")
             body = json.dumps(
                 {"error": "Accept must include text/event-stream", "ready": False}
@@ -142,12 +154,16 @@ class _Handler(BaseHTTPRequestHandler):
             return
         if not self.server.reverse_get:
             self.send_response(405)
-            self.send_header("Allow", "POST")
+            self.send_header("Allow", "POST, DELETE")
             self.end_headers()
+            return
+        if self.server.session_closed:
+            self._refuse(404, "session closed")
             return
 
         shim: McpStdioShim = self.server.shim
-        raw_events = self._fetch_upstream_reverse_sse()
+        last_id = self.headers.get("Last-Event-ID") or ""
+        raw_events = self._fetch_upstream_reverse_sse(last_event_id=last_id)
         if raw_events is None and shim.fail_closed:
             self._refuse(502, "fail-closed reverse-GET upstream")
             return
@@ -161,6 +177,8 @@ class _Handler(BaseHTTPRequestHandler):
                 truncate_chars=int(shim.fault.truncate_chars or 32),
             )
             note = "reverse-GET event forwarded"
+            if last_id:
+                note += f" after Last-Event-ID={last_id}"
             emitted = framed is not None
             if shim.fault.kind != "none":
                 faults += 1
@@ -194,33 +212,46 @@ class _Handler(BaseHTTPRequestHandler):
         self.server.reverse_hits += 1
         self.server.reverse_faults += faults
 
-    def _fetch_upstream_reverse_sse(self) -> Optional[List[Dict[str, str]]]:
+    def _fetch_upstream_reverse_sse(
+        self, *, last_event_id: str = ""
+    ) -> Optional[List[Dict[str, str]]]:
         upstream = self.server.upstream_url
         if not upstream:
-            # Fixture reverse channel: one notification
-            data = json.dumps(
+            # Fixture reverse channel: two notifications with ids
+            events = [
                 {
-                    "jsonrpc": "2.0",
-                    "method": "notifications/message",
-                    "params": {"ok": True, "reverse": True},
-                }
-            )
-            return [
-                {"event": "message", "id": "1", "data": data, "retry": ""},
-            ]
-        try:
-            req = urllib.request.Request(
-                upstream,
-                headers={
-                    "Accept": "text/event-stream",
-                    **(
-                        {"Mcp-Session-Id": self.server.session_id}
-                        if self.server.session_id
-                        else {}
+                    "event": "message",
+                    "id": "1",
+                    "data": json.dumps(
+                        {
+                            "jsonrpc": "2.0",
+                            "method": "notifications/message",
+                            "params": {"ok": True, "reverse": True, "seq": 1},
+                        }
                     ),
+                    "retry": "",
                 },
-                method="GET",
-            )
+                {
+                    "event": "message",
+                    "id": "2",
+                    "data": json.dumps(
+                        {
+                            "jsonrpc": "2.0",
+                            "method": "notifications/message",
+                            "params": {"ok": True, "reverse": True, "seq": 2},
+                        }
+                    ),
+                    "retry": "",
+                },
+            ]
+            return _resume_after(events, last_event_id)
+        try:
+            headers = {"Accept": "text/event-stream"}
+            if self.server.session_id:
+                headers["Mcp-Session-Id"] = self.server.session_id
+            if last_event_id:
+                headers["Last-Event-ID"] = last_event_id
+            req = urllib.request.Request(upstream, headers=headers, method="GET")
             with urllib.request.urlopen(req, timeout=5.0) as resp:
                 ctype = str(resp.headers.get("Content-Type") or "")
                 raw = resp.read().decode("utf-8", errors="replace")
@@ -228,120 +259,143 @@ class _Handler(BaseHTTPRequestHandler):
                     if self.server.shim.fail_closed:
                         self.server.shim.internal_errors += 1
                         return None
-                return parse_sse_events(raw)
+                return _resume_after(parse_sse_events(raw), last_event_id)
         except (urllib.error.URLError, TimeoutError, OSError):
             self.server.shim.internal_errors += 1
             return None
 
-    def do_POST(self) -> None:  # noqa: N802
-        length = int(self.headers.get("Content-Length") or 0)
-        raw = self.rfile.read(length) if length > 0 else b"{}"
-        try:
-            body = raw.decode("utf-8")
-        except UnicodeDecodeError:
-            self._refuse(400, "invalid utf-8")
-            return
-        shim: McpStdioShim = self.server.shim
-        out_req = shim.process_line(body)
-        if out_req is None and shim.fail_closed:
-            self._refuse(502, "fail-closed refused request")
-            return
-        upstream = self.server.upstream_url
-        if upstream:
-            try:
-                headers = {
-                    "Content-Type": "application/json",
-                    "Accept": "application/json, text/event-stream",
-                }
-                if self.server.session_id:
-                    headers["Mcp-Session-Id"] = self.server.session_id
-                req = urllib.request.Request(
-                    upstream,
-                    data=(out_req or body).encode("utf-8"),
-                    headers=headers,
-                    method="POST",
-                )
-                with urllib.request.urlopen(req, timeout=5.0) as resp:
-                    ctype = str(resp.headers.get("Content-Type") or "")
-                    upstream_raw = resp.read().decode("utf-8", errors="replace")
-                    if "event-stream" in ctype:
-                        # Take first JSON-RPC data payload as response line
-                        events = parse_sse_events(upstream_raw)
-                        upstream_body = events[0]["data"] if events else upstream_raw
-                    else:
-                        upstream_body = upstream_raw
-            except (urllib.error.URLError, TimeoutError, OSError) as exc:
-                if shim.fail_closed:
-                    shim.internal_errors += 1
-                    self._refuse(502, f"upstream error: {type(exc).__name__}")
-                    return
-                upstream_body = json.dumps(
-                    {"jsonrpc": "2.0", "id": None, "error": {"message": "upstream"}}
-                )
-        else:
-            try:
-                msg = json.loads(out_req or body)
-            except json.JSONDecodeError:
-                self._refuse(400, "bad json")
-                return
-            # Client response / notification → 202
-            if "method" not in msg and ("result" in msg or "error" in msg):
-                self.send_response(202)
-                self.end_headers()
-                self.server.hits += 1
-                return
-            if msg.get("method") and msg.get("id") is None:
-                self.send_response(202)
-                self.end_headers()
-                self.server.hits += 1
-                return
-            rid = msg.get("id")
-            upstream_body = json.dumps(
-                {"jsonrpc": "2.0", "id": rid, "result": {"ok": True, "echo": True}}
-            )
 
-        out_resp = shim.process_line(upstream_body)
-        if out_resp is None:
+def _resume_after(
+    events: List[Dict[str, str]], last_event_id: str
+) -> List[Dict[str, str]]:
+    """SSE resume: drop events up to and including Last-Event-ID."""
+    if not last_event_id:
+        return events
+    out: List[Dict[str, str]] = []
+    seen = False
+    for ev in events:
+        if not seen:
+            if str(ev.get("id") or "") == str(last_event_id):
+                seen = True
+            continue
+        out.append(ev)
+    # If id never matched, return all (honest: cannot resume → full replay)
+    return out if seen else events
+
+
+# Re-attach POST/refuse onto _Handler (kept after module helpers for clarity)
+def _handler_do_post(self: _Handler) -> None:
+    length = int(self.headers.get("Content-Length") or 0)
+    raw = self.rfile.read(length) if length > 0 else b"{}"
+    try:
+        body = raw.decode("utf-8")
+    except UnicodeDecodeError:
+        self._refuse(400, "invalid utf-8")
+        return
+    shim: McpStdioShim = self.server.shim
+    out_req = shim.process_line(body)
+    if out_req is None and shim.fail_closed:
+        self._refuse(502, "fail-closed refused request")
+        return
+    upstream = self.server.upstream_url
+    if upstream:
+        try:
+            headers = {
+                "Content-Type": "application/json",
+                "Accept": "application/json, text/event-stream",
+            }
+            if self.server.session_id:
+                headers["Mcp-Session-Id"] = self.server.session_id
+            req = urllib.request.Request(
+                upstream,
+                data=(out_req or body).encode("utf-8"),
+                headers=headers,
+                method="POST",
+            )
+            with urllib.request.urlopen(req, timeout=5.0) as resp:
+                ctype = str(resp.headers.get("Content-Type") or "")
+                upstream_raw = resp.read().decode("utf-8", errors="replace")
+                if "event-stream" in ctype:
+                    events = parse_sse_events(upstream_raw)
+                    upstream_body = events[0]["data"] if events else upstream_raw
+                else:
+                    upstream_body = upstream_raw
+        except (urllib.error.URLError, TimeoutError, OSError) as exc:
+            if shim.fail_closed:
+                shim.internal_errors += 1
+                self._refuse(502, f"upstream error: {type(exc).__name__}")
+                return
+            upstream_body = json.dumps(
+                {"jsonrpc": "2.0", "id": None, "error": {"message": "upstream"}}
+            )
+    else:
+        try:
+            msg = json.loads(out_req or body)
+        except json.JSONDecodeError:
+            self._refuse(400, "bad json")
+            return
+        if "method" not in msg and ("result" in msg or "error" in msg):
+            self.send_response(202)
+            self.end_headers()
+            self.server.hits += 1
+            return
+        if msg.get("method") and msg.get("id") is None:
+            self.send_response(202)
+            self.end_headers()
+            self.server.hits += 1
+            return
+        rid = msg.get("id")
+        upstream_body = json.dumps(
+            {"jsonrpc": "2.0", "id": rid, "result": {"ok": True, "echo": True}}
+        )
+
+    out_resp = shim.process_line(upstream_body)
+    if out_resp is None:
+        self.send_response(204)
+        self.end_headers()
+        self.server.hits += 1
+        return
+    if out_resp.startswith("__FAULTLINE_DUP__"):
+        out_resp = out_resp[len("__FAULTLINE_DUP__") :]
+    want_sse = self.server.sse or (
+        "text/event-stream" in (self.headers.get("Accept") or "").lower()
+    )
+    if want_sse:
+        events = _json_to_sse_events(out_resp, fault_kind=shim.fault.kind)
+        if events is None:
             self.send_response(204)
             self.end_headers()
             self.server.hits += 1
             return
-        if out_resp.startswith("__FAULTLINE_DUP__"):
-            out_resp = out_resp[len("__FAULTLINE_DUP__") :]
-        want_sse = self.server.sse or (
-            "text/event-stream" in (self.headers.get("Accept") or "").lower()
-        )
-        if want_sse:
-            events = _json_to_sse_events(out_resp, fault_kind=shim.fault.kind)
-            if events is None:
-                self.send_response(204)
-                self.end_headers()
-                self.server.hits += 1
-                return
-            payload = "".join(events).encode("utf-8")
-            self.send_response(200)
-            self.send_header("Content-Type", "text/event-stream")
-            self.send_header("Cache-Control", "no-cache")
-            self.send_header("Content-Length", str(len(payload)))
-            self.end_headers()
-            self.wfile.write(payload)
-            self.server.hits += 1
-            return
-        data = out_resp.encode("utf-8")
+        payload = "".join(events).encode("utf-8")
         self.send_response(200)
-        self.send_header("Content-Type", "application/json")
-        self.send_header("Content-Length", str(len(data)))
+        self.send_header("Content-Type", "text/event-stream")
+        self.send_header("Cache-Control", "no-cache")
+        self.send_header("Content-Length", str(len(payload)))
         self.end_headers()
-        self.wfile.write(data)
+        self.wfile.write(payload)
         self.server.hits += 1
+        return
+    data = out_resp.encode("utf-8")
+    self.send_response(200)
+    self.send_header("Content-Type", "application/json")
+    self.send_header("Content-Length", str(len(data)))
+    self.end_headers()
+    self.wfile.write(data)
+    self.server.hits += 1
 
-    def _refuse(self, code: int, msg: str) -> None:
-        data = json.dumps({"error": msg, "ready": False}).encode("utf-8")
-        self.send_response(code)
-        self.send_header("Content-Type", "application/json")
-        self.send_header("Content-Length", str(len(data)))
-        self.end_headers()
-        self.wfile.write(data)
+
+def _handler_refuse(self: _Handler, code: int, msg: str) -> None:
+    data = json.dumps({"error": msg, "ready": False}).encode("utf-8")
+    self.send_response(code)
+    self.send_header("Content-Type", "application/json")
+    self.send_header("Content-Length", str(len(data)))
+    self.end_headers()
+    self.wfile.write(data)
+
+
+_Handler.do_POST = _handler_do_post  # type: ignore[method-assign]
+_Handler._refuse = _handler_refuse  # type: ignore[method-assign]
 
 
 def _json_to_sse_events(body: str, *, fault_kind: str) -> Optional[list[str]]:
@@ -384,6 +438,7 @@ class HttpMcpProxy(ThreadingHTTPServer):
         self.sse = bool(sse)
         self.reverse_get = bool(reverse_get)
         self.session_id = session_id or ""
+        self.session_closed = False
         super().__init__(("127.0.0.1", port), _Handler)
 
     @property

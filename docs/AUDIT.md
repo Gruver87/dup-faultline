@@ -101,7 +101,8 @@ P1 closed in 0.2.15: record redaction, http-mcp SSE framing, graceful SIGTERM→
 P0/P1 closed in 0.2.16: in_doubt, fail_after, plan shrink, corrupt-checkpoint, YAML plan aliases.  
 P0/P1 closed in 0.2.17: drop_field, notify_dup, episode burst, fuzz-seeds, PyPI OIDC workflow.  
 P0 closed in 0.2.18: reverse-GET Streamable-HTTP to real loopback upstream + event faults.  
-Still open (P2): multi-hop non-loopback upstream (refused by design); public PyPI trusted-publisher env.
+P0/P1 closed in 0.2.19: server_episode, registry_inconsistency, plan probability/priority, Last-Event-ID + session DELETE, shim schema_drift, capped disk-fill.  
+Still open (P2): multi-hop non-loopback upstream (refused by design).
 
 ---
 

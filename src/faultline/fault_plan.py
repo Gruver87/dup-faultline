@@ -5,6 +5,8 @@ Rules match tool name + occurrence. Never PASS.
 
 from __future__ import annotations
 
+import fnmatch
+import hashlib
 import json
 from dataclasses import asdict, dataclass
 from pathlib import Path
@@ -33,6 +35,9 @@ ALLOWED_INJECT = frozenset(
         "fail_after",
         "drop_field",
         "notify_dup",
+        "schema_drift",
+        "registry_inconsistency",
+        "server_episode",
     }
 )
 
@@ -40,13 +45,15 @@ ALLOWED_INJECT = frozenset(
 @dataclass
 class FaultRule:
     name: str
-    tool: str  # glob-ish: exact or "*" 
+    tool: str  # glob-ish: exact, "*", or fnmatch pattern
     inject: str
     occurrence: int = 1  # 1-based which matching call arms the fault
     delay_ms: int = 0
     phase: str = "after_upstream"  # after_upstream | before_upstream (honesty note)
     episode: int = 1  # burst: consecutive responses to fault once armed
     drop_field: str = "ok"
+    probability: float = 1.0  # seed-stable Bernoulli [0,1]
+    priority: int = 0  # higher wins when multiple rules hit
 
 
 @dataclass
@@ -66,6 +73,26 @@ class FaultPlan:
         }
 
 
+def _tool_matches(pattern: str, tool_name: str) -> bool:
+    if pattern == "*" or not pattern:
+        return True
+    if pattern == tool_name or tool_name.endswith(pattern) or pattern in tool_name:
+        return True
+    return fnmatch.fnmatch(tool_name, pattern)
+
+
+def _seed_probability_hit(seed: str, rule_name: str, count: int, probability: float) -> bool:
+    """Deterministic Bernoulli — same seed/rule/count → same decision."""
+    p = float(probability)
+    if p >= 1.0:
+        return True
+    if p <= 0.0:
+        return False
+    digest = hashlib.sha256(f"{seed}:{rule_name}:{count}".encode("utf-8")).hexdigest()
+    bucket = int(digest[:8], 16) / 0xFFFFFFFF
+    return bucket < p
+
+
 class PlanArmer:
     """Tracks occurrences and returns inject kind for the N-th matching tool call."""
 
@@ -75,27 +102,31 @@ class PlanArmer:
         self._fired = 0
 
     def on_tools_call(self, tool_name: str) -> Optional[FaultRule]:
-        """Increment every matching rule; return first whose occurrence hits now."""
+        """Increment matching rules; return highest-priority occurrence hit."""
         if self._fired >= self.plan.max_faults:
             return None
         tool_name = tool_name or ""
-        hit: Optional[FaultRule] = None
+        candidates: List[FaultRule] = []
+        seed = str(self.plan.seed or "faultline")
         for rule in self.plan.rules:
             if rule.inject == "none":
                 continue
-            if rule.tool != "*" and rule.tool != tool_name and not tool_name.endswith(
-                rule.tool
-            ):
-                if rule.tool not in tool_name:
-                    continue
+            if not _tool_matches(rule.tool, tool_name):
+                continue
             if rule.inject not in ALLOWED_INJECT:
                 raise ValueError(f"unknown inject {rule.inject!r}")
             key = f"{rule.name}:{rule.tool}"
             self._counts[key] = self._counts.get(key, 0) + 1
-            if hit is None and self._counts[key] == int(rule.occurrence):
-                hit = rule
-        if hit is not None:
-            self._fired += 1
+            if self._counts[key] != int(rule.occurrence):
+                continue
+            if not _seed_probability_hit(seed, rule.name, self._counts[key], rule.probability):
+                continue
+            candidates.append(rule)
+        if not candidates:
+            return None
+        candidates.sort(key=lambda r: (-int(r.priority), r.name))
+        hit = candidates[0]
+        self._fired += 1
         return hit
 
 
@@ -130,6 +161,10 @@ def _parse_plan_mapping(data: Dict[str, Any]) -> FaultPlan:
             "kill_process": "process_exit",
             "in_doubt": "in_doubt",
             "fail_after": "fail_after",
+            "schema_drift": "schema_drift",
+            "registry_inconsistency": "registry_inconsistency",
+            "server_episode": "server_episode",
+            "correlated_burst": "server_episode",
         }
         inj = aliases.get(inj, inj)
         if inj not in ALLOWED_INJECT:
@@ -143,6 +178,9 @@ def _parse_plan_mapping(data: Dict[str, Any]) -> FaultPlan:
         )
         if tool.startswith("{") or tool == "None":
             tool = "*"
+        prob = r.get("probability")
+        if prob is None:
+            prob = 1.0
         rules.append(
             FaultRule(
                 name=str(r.get("name") or f"rule-{i}"),
@@ -153,6 +191,8 @@ def _parse_plan_mapping(data: Dict[str, Any]) -> FaultPlan:
                 phase=phase,
                 episode=int(r.get("episode") or r.get("burst") or r.get("count") or 1),
                 drop_field=str(r.get("drop_field") or r.get("field") or "ok"),
+                probability=float(prob),
+                priority=int(r.get("priority") or 0),
             )
         )
     return FaultPlan(

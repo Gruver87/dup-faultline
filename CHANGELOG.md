@@ -1,6 +1,19 @@
 ﻿# Changelog — DUP Faultline
 
+## 0.2.19
+
+- Triple-auditor (Qwen / DeepSeek / principal) vs mcp-chaos / ChaosMCP / litmus:
+  - MCP shim **`server_episode`** — correlated multi-tool degradation burst
+  - MCP shim **`registry_inconsistency`** — tools/list ghost + call refuse
+  - MCP shim **`schema_drift`** — result field rename on the wire
+  - Fault plan **probability / priority / fnmatch** (seed-stable Bernoulli)
+  - HTTP MCP **Last-Event-ID** resume + session **DELETE**
+  - **`faultline disk-fill`** capped loopback fill (litmus spirit)
+  - Proxy short-circuit `__FAULTLINE_TO_CLIENT__` for ghost replies
+- Soak / PASS: **not** claimed
+
 ## 0.2.18
+
 
 - P2 closed: **full reverse-GET Streamable-HTTP** to real loopback upstream
   - `GET /mcp` Accept: `text/event-stream` proxied upstream → client

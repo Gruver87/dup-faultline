@@ -189,6 +189,9 @@ def main(argv: Optional[List[str]] = None) -> int:
             "fail_after",
             "drop_field",
             "notify_dup",
+            "schema_drift",
+            "registry_inconsistency",
+            "server_episode",
         ],
     )
     p_proxy.add_argument("--match", default="tools/call", help="JSON-RPC method match")
@@ -268,7 +271,16 @@ def main(argv: Optional[List[str]] = None) -> int:
             "fail_after",
             "drop_field",
             "notify_dup",
+            "schema_drift",
+            "registry_inconsistency",
+            "server_episode",
         ],
+    )
+    p_proxydemo.add_argument(
+        "--episode",
+        type=int,
+        default=2,
+        help="server_episode / burst length for demo",
     )
 
     p_corr = sub.add_parser(
@@ -472,6 +484,14 @@ def main(argv: Optional[List[str]] = None) -> int:
     p_ckpt.add_argument("path", type=Path)
     p_ckpt.add_argument("--offset", type=int, default=0)
     p_ckpt.add_argument("--nbytes", type=int, default=1)
+
+    p_disk = sub.add_parser(
+        "disk-fill",
+        help="Capped disk fill under workdir (litmus spirit; never PASS)",
+    )
+    p_disk.add_argument("--work", type=Path, default=Path(".faultline/disk-fill"))
+    p_disk.add_argument("--nbytes", type=int, default=65536)
+    p_disk.add_argument("--cleanup", action="store_true")
 
     p_fass = sub.add_parser(
         "assert-fixture",
@@ -781,26 +801,46 @@ def main(argv: Optional[List[str]] = None) -> int:
 
         from faultline.mcp_proxy import demo_upstream_echo_once, run_mcp_proxy
 
-        client_in = io.StringIO(
-            '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{}}\n'
-        )
+        fault = str(args.fault)
+        episode = int(getattr(args, "episode", 2) or 2)
+        if fault == "registry_inconsistency":
+            client_in = io.StringIO(
+                '{"jsonrpc":"2.0","id":1,"method":"tools/list","params":{}}\n'
+                '{"jsonrpc":"2.0","id":2,"method":"tools/call",'
+                '"params":{"name":"faultline_ghost_tool"}}\n'
+            )
+            match = "tools/list"
+        elif fault == "server_episode":
+            lines = [
+                f'{{"jsonrpc":"2.0","id":{i},"method":"tools/call",'
+                f'"params":{{"name":"t{i}"}}}}\n'
+                for i in range(1, max(2, episode) + 1)
+            ]
+            client_in = io.StringIO("".join(lines))
+            match = "tools/call"
+        else:
+            client_in = io.StringIO(
+                '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{}}\n'
+            )
+            match = "tools/call"
         client_out = io.StringIO()
-        delay = 25 if args.fault == "timeout" else 0
+        delay = 25 if fault == "timeout" else 0
         ledger = run_mcp_proxy(
             demo_upstream_echo_once(),
-            fault_kind=args.fault,
-            match_method="tools/call",
+            fault_kind=fault,
+            match_method=match,
             delay_ms=delay,
             fail_closed=True,
             client_in=client_in,
             client_out=client_out,
             timeout_sec=8.0,
+            episode=episode if fault == "server_episode" else 1,
         )
         ledger["client_stdout"] = client_out.getvalue()
         _print(ledger)
         if ledger.get("verdict") == "SILENT_GREEN":
             return EXIT_RUPTURE
-        if ledger.get("verdict") == "UNVERIFIABLE" and args.fault != "none":
+        if ledger.get("verdict") == "UNVERIFIABLE" and fault != "none":
             # drop should land → FAIL_CLOSED; unverifiable means arm missed
             return EXIT_CANNOT_PROCEED
         return EXIT_CLEAN
@@ -1021,6 +1061,18 @@ def main(argv: Optional[List[str]] = None) -> int:
         result = corrupt_checkpoint(
             args.path, offset=int(args.offset), nbytes=int(args.nbytes)
         )
+        _print(result)
+        if result.get("verdict") == "UNVERIFIABLE":
+            return EXIT_CANNOT_PROCEED
+        return EXIT_CLEAN if result.get("ok") else EXIT_CANNOT_PROCEED
+
+    if args.cmd == "disk-fill":
+        from faultline.disk_fill import cleanup_fill, fill_disk_capped
+
+        result = fill_disk_capped(args.work, nbytes=int(args.nbytes))
+        if args.cleanup and result.get("path"):
+            cleanup_fill(Path(result["path"]))
+            result["cleaned"] = True
         _print(result)
         if result.get("verdict") == "UNVERIFIABLE":
             return EXIT_CANNOT_PROCEED

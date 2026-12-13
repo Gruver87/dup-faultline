@@ -86,6 +86,7 @@ def _pump_client_to_upstream(
     *,
     framed: bool = False,
     binary: bool = False,
+    client_out: Optional[AnyStream] = None,
 ) -> None:
     try:
         while not stop.is_set():
@@ -97,6 +98,12 @@ def _pump_client_to_upstream(
                 break
             out = shim.process_line(line)
             if out is None:
+                continue
+            if out.startswith("__FAULTLINE_TO_CLIENT__"):
+                # Short-circuit reply (ghost tool / before-upstream synthetic)
+                body = out[len("__FAULTLINE_TO_CLIENT__") :]
+                if client_out is not None:
+                    _emit(client_out, body, framed=framed, binary=False)
                 continue
             if out.startswith("__FAULTLINE_DUP__"):
                 body = out[len("__FAULTLINE_DUP__") :]
@@ -226,7 +233,7 @@ def run_mcp_proxy(
     t_in = threading.Thread(
         target=_pump_client_to_upstream,
         args=(cin, proc.stdin, shim, stop),
-        kwargs={"framed": framed, "binary": use_binary},
+        kwargs={"framed": framed, "binary": use_binary, "client_out": cout},
         name="fl-mcp-in",
         daemon=True,
     )
@@ -304,6 +311,9 @@ def run_mcp_proxy(
             "fail_after",
             "drop_field",
             "notify_dup",
+            "schema_drift",
+            "registry_inconsistency",
+            "server_episode",
         )
         and o.method == "(response)"
     )
@@ -314,6 +324,22 @@ def run_mcp_proxy(
     )
     if process_exits > 0:
         faults_applied += process_exits
+    # Ghost-tool / request-path registry short-circuit (not a (response) obs)
+    registry_hits = sum(
+        1
+        for o in shim.observations
+        if o.fault_kind == "registry_inconsistency" and o.method != "(response)"
+    )
+    if registry_hits > 0:
+        faults_applied += registry_hits
+    # server_episode arms on request; response inject may land as error/etc.
+    episode_hits = sum(
+        1
+        for o in shim.observations
+        if o.fault_kind == "server_episode" and o.method != "(response)"
+    )
+    if episode_hits > 0:
+        faults_applied += episode_hits
     before_drops = sum(
         1
         for o in shim.observations
@@ -432,15 +458,19 @@ def run_mcp_proxy(
 
 
 def demo_upstream_echo_once() -> List[str]:
-    """Argv for a tiny NDJSON upstream used in selftests (one tools/call)."""
+    """Argv for a tiny NDJSON upstream used in selftests (tools/call + tools/list)."""
     code = (
         "import sys,json\n"
         "for line in sys.stdin:\n"
         "  line=line.strip()\n"
         "  if not line: continue\n"
         "  m=json.loads(line)\n"
-        "  if m.get('method')=='tools/call':\n"
+        "  meth=m.get('method')\n"
+        "  if meth=='tools/call':\n"
         "    print(json.dumps({'jsonrpc':'2.0','id':m.get('id'),'result':{'ok':True}}), flush=True)\n"
+        "  elif meth=='tools/list':\n"
+        "    print(json.dumps({'jsonrpc':'2.0','id':m.get('id'),"
+        "'result':{'tools':[{'name':'real'}]}}), flush=True)\n"
         "  else:\n"
         "    print(json.dumps({'jsonrpc':'2.0','id':m.get('id'),'result':{}}), flush=True)\n"
     )
