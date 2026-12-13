@@ -1,5 +1,13 @@
 ﻿# Changelog — DUP Faultline
 
+## 0.2.27
+
+- **Remediation cards** — plain-language “what to check next” after ruptures
+  - `faultline remediate --suite-json …` (+ wired into `diagnose` findings)
+  - Monitor verdict events show **Что проверить / What to check** panel
+  - Template hints only — **never autofix**, never PASS/%
+- Soak / PASS: **not** claimed
+
 ## 0.2.26
 
 - **Honesty Monitor** — offline run replay / scrubber (`faultline monitor`)

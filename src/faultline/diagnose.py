@@ -65,10 +65,14 @@ def diagnose_suite(suite: Dict[str, Any], *, lang: str = "en") -> Dict[str, Any]
         },
         "findings": findings,
         "playbook": playbook,
+        "remediation_cards": [f.get("remediation") for f in findings if f.get("remediation")],
         "untested_dimensions": suite.get("dimensions_untested") or [],
         "does_not_prove": suite.get("does_not_prove")
         or ["PASS", "security audit", "soak"],
-        "note": "Diagnose orders honesty ruptures — not availability SLOs.",
+        "note": (
+            "Diagnose orders honesty ruptures + remediation cards — "
+            "not autofix, not PASS, not availability SLOs."
+        ),
     }
 
 
@@ -79,7 +83,10 @@ def _finding(
     lang: str,
     kind: str,
 ) -> Dict[str, Any]:
+    from faultline.remediation import remediation_for_cell
+
     receipt = cell.get("inject_receipt") or {}
+    card = remediation_for_cell(cell, lang=lang)
     return {
         "priority": priority,
         "kind": kind,
@@ -92,10 +99,13 @@ def _finding(
         "inject_effect_observed": cell.get("inject_effect_observed"),
         "receipt_fingerprint": receipt.get("fingerprint"),
         "receipt_family": receipt.get("family"),
-        "look_at": [
+        "look_at": list(card.get("where_to_look") or [])
+        or [
             "observed.payload.ready",
             "observed.payload.holes",
             "inject_receipt.evidence",
             "probes.inject / probes.eot",
         ],
+        "remediation": card,
+        "checks": list(card.get("checks") or []),
     }

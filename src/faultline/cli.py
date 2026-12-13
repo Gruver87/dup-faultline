@@ -633,6 +633,18 @@ def main(argv: Optional[List[str]] = None) -> int:
     p_rec.add_argument("--out", type=Path, default=Path(".faultline/record-report"))
     p_rec.add_argument("--lang", choices=["en", "ru"], default="en")
 
+    p_fix = sub.add_parser(
+        "remediate",
+        help="Remediation cards from suite JSON (hints only — never autofix / PASS)",
+    )
+    p_fix.add_argument("--suite-json", type=Path, required=True)
+    p_fix.add_argument("--lang", choices=["en", "ru"], default="en")
+    p_fix.add_argument(
+        "--all-cells",
+        action="store_true",
+        help="Include FAIL_CLOSED cards too (default: problems only)",
+    )
+
     p_mon = sub.add_parser(
         "monitor",
         help="Honesty Monitor — offline run replay / scrubber (never PASS, never %)",
@@ -1407,6 +1419,16 @@ def main(argv: Optional[List[str]] = None) -> int:
         result = write_record_report(args.record, args.out, lang=args.lang)
         _print(result)
         return EXIT_CLEAN if result.get("ok") else EXIT_CANNOT_PROCEED
+
+    if args.cmd == "remediate":
+        from faultline.remediation import remediation_cards_for_suite
+
+        suite = json.loads(args.suite_json.read_text(encoding="utf-8"))
+        pack = remediation_cards_for_suite(
+            suite, lang=args.lang, only_problems=not args.all_cells
+        )
+        _print(pack)
+        return EXIT_CLEAN
 
     if args.cmd == "monitor":
         from faultline.monitor import write_monitor

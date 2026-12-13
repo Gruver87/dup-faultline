@@ -833,6 +833,16 @@ CATALOG: List[TrapEntry] = [
         implemented=True,
     ),
     TrapEntry(
+        id="remediation_cards",
+        title="Remediation hint cards",
+        severity="P1",
+        family="diagnose",
+        honesty_trap="Rupture without plain next-check guidance",
+        competitor_gap="litmus diagnose / peer passed HTML",
+        dup_edge="template hints — never autofix / PASS",
+        implemented=True,
+    ),
+    TrapEntry(
         id="stale_claim",
         title="Stale success after fault",
         severity="P1",

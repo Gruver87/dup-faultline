@@ -424,6 +424,11 @@ EVIDENCE: Dict[str, Dict[str, Any]] = {
         "faults": [],
         "commands": ["faultline monitor --suite …", "faultline monitor --record …"],
     },
+    "remediation_cards": {
+        "modules": ["faultline.remediation", "faultline.diagnose"],
+        "faults": [],
+        "commands": ["faultline remediate --suite-json …", "faultline diagnose"],
+    },
     "stale_claim": {
         "modules": ["faultline.faults", "faultline.targets"],
         "faults": ["stale_claim"],

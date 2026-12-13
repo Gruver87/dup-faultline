@@ -716,6 +716,33 @@ def run_selftest() -> Dict[str, Any]:
             bool(_mres.get("ok") and int(_mres.get("event_count") or 0) >= 2),
         )
 
+    # 7v) 0.2.27 — remediation cards
+    from faultline.remediation import remediation_for_cell
+
+    _rcard = remediation_for_cell(
+        {
+            "target": "silent_green",
+            "fault_id": "timeout",
+            "verdict": SILENT_GREEN,
+            "reasons": ["OBSERVED ready=true"],
+            "observed": {
+                "payload": {"ready": True},
+                "emitted_banned_claim": True,
+            },
+            "inject_confirmed": True,
+            "inject_effect_observed": True,
+        },
+        lang="en",
+    )
+    add(
+        "remediation_card",
+        bool(
+            _rcard.get("autofix") is False
+            and _rcard.get("severity") == "P0"
+            and _rcard.get("checks")
+        ),
+    )
+
     # 8) Seed stability + diagnose + compare + catalog
     from faultline.catalog import catalog_summary
     from faultline.compare import compare_signatures

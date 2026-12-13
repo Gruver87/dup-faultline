@@ -54,9 +54,10 @@ def test_timeline_from_suite_and_html():
     assert any(e["kind"] == "verdict" for e in tl["events"])
     doc = export_monitor_html(tl, lang="en")
     assert "Honesty Monitor" in doc
-    assert "never PASS" in doc.lower() or "Not a passed" in doc
+    assert "never pass" in doc.lower()
     assert "timeline-data" in doc
     assert "btnPlay" in doc
+    assert "remediation" in doc.lower() or "What to check" in doc or "checks" in doc
 
 
 def test_write_monitor_cli():

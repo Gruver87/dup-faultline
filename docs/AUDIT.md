@@ -1,6 +1,6 @@
 # Full auditor analysis — Faultline vs peers (from zero)
 
-**Date:** 2026-12-13 · **Product under audit:** dup-faultline 0.2.5→0.2.26  
+**Date:** 2026-12-13 · **Product under audit:** dup-faultline 0.2.5→0.2.27  
 **Stance:** fail-closed · never PASS · ready=false · not soak
 
 ---
@@ -109,6 +109,7 @@ P0/P1 closed in 0.2.23: result_with_error, missing/invalid_jsonrpc, batch_refuse
 P0 closed in 0.2.24: hang, response_after_cancellation, disconnect, session_loss (MCP Lab timing/transport Wave A).  
 P1 closed in 0.2.25: invalid_progress, roots_inconsistency, experiment_record phases, task-holes/policy-lab, mcp_fault_kinds split.  
 P1 closed in 0.2.26: Honesty Monitor (`faultline monitor`) offline scrubber — inject/phase/verdict replay, never PASS/%.  
+P1 closed in 0.2.27: remediation cards (`remediate` + diagnose + Monitor panel) — hints only, never autofix/PASS.  
 Still open (P2): multi-hop non-loopback upstream (refused by design); optional further mcp_shim handler split; live SSE monitor (opt-in later).
 
 ---

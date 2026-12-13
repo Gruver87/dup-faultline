@@ -103,7 +103,7 @@ def timeline_from_record(
     }
 
 
-def timeline_from_suite(suite: Dict[str, Any]) -> Dict[str, Any]:
+def timeline_from_suite(suite: Dict[str, Any], *, lang: str = "en") -> Dict[str, Any]:
     """Expand suite cells into steady→inject→eot→recover→verdict events."""
     events: List[Dict[str, Any]] = []
     t = 0
@@ -142,19 +142,29 @@ def timeline_from_suite(suite: Dict[str, Any]) -> Dict[str, Any]:
             t += 50
         verdict = str(cell.get("verdict") or "")
         landing = str(cell.get("landing") or "")
-        events.append(
-            _evt(
-                i=len(events),
-                t_ms=t,
-                kind="verdict",
-                label=f"{target}×{fault} · {verdict}",
-                fault_kind=fault,
-                verdict=verdict,
-                detail=f"landing={landing}",
-                source="suite",
-                target=target,
-            )
+        ve = _evt(
+            i=len(events),
+            t_ms=t,
+            kind="verdict",
+            label=f"{target}×{fault} · {verdict}",
+            fault_kind=fault,
+            verdict=verdict,
+            detail=f"landing={landing}",
+            source="suite",
+            target=target,
         )
+        # Embed facts for remediation panel (no autofix)
+        ve["landing"] = landing
+        ve["inject_confirmed"] = cell.get("inject_confirmed")
+        ve["inject_effect_observed"] = cell.get("inject_effect_observed")
+        ve["pre_fault_ok"] = cell.get("pre_fault_ok")
+        ve["recover_ok"] = cell.get("recover_ok")
+        ve["reasons"] = list(cell.get("reasons") or [])
+        ve["observed"] = cell.get("observed") or {}
+        from faultline.remediation import remediation_for_cell
+
+        ve["remediation"] = remediation_for_cell(cell, lang=lang)
+        events.append(ve)
         t += 80
     summary = suite.get("summary") or {}
     if summary:
@@ -219,6 +229,7 @@ def build_monitor(
     suite: Optional[Dict[str, Any]] = None,
     suite_path: Optional[Path] = None,
     ledger_path: Optional[Path] = None,
+    lang: str = "en",
 ) -> Dict[str, Any]:
     """Build monitor timeline from available sources."""
     parts: List[Dict[str, Any]] = []
@@ -247,7 +258,7 @@ def build_monitor(
     if suite is None and suite_path is not None:
         suite = json.loads(Path(suite_path).read_text(encoding="utf-8"))
     if suite is not None:
-        parts.append(timeline_from_suite(suite))
+        parts.append(timeline_from_suite(suite, lang=lang))
     if not parts:
         return {
             "schema": SCHEMA,
@@ -275,10 +286,11 @@ def export_monitor_html(timeline: Dict[str, Any], *, lang: str = "en") -> str:
     """Self-contained scrubber HTML — play/pause/scrub, no PASS chrome."""
     ru = lang.startswith("ru")
     title = "Faultline · Honesty Monitor" if not ru else "Faultline · Монитор честности"
+    rem_h = "What to check" if not ru else "Что проверить"
     blurb = (
-        "Offline run replay. Scrub injects and verdicts. Not a passed dashboard. Never %."
+        "Offline run replay. Scrub injects and verdicts. Remediation cards = hints, not autofix. Never PASS/%."
         if not ru
-        else "Офлайн-повтор прогона. Листай инъекции и вердикты. Не passed-дашборд. Никаких %."
+        else "Офлайн-повтор. Листай инъекции и вердикты. Карточки = подсказки, не автофикс. Никогда PASS/%."
     )
     events = timeline.get("events") or []
     payload = json.dumps(events, ensure_ascii=False)
@@ -337,6 +349,15 @@ input[type=range] {{ width:min(100%, 420px); accent-color:var(--inj); }}
   background:var(--panel); border:1px solid var(--line); border-radius:10px;
   padding:1.25rem; min-height:12rem; margin-bottom:1rem;
 }}
+.rem {{
+  background:#151c28; border:1px solid var(--line); border-radius:8px;
+  padding:1rem; margin-top:1rem;
+}}
+.rem h3 {{ margin:0 0 .5rem; font-size:.95rem; color:var(--uv); }}
+.rem.p0 h3 {{ color:var(--sg); }}
+.rem.ok h3 {{ color:var(--fc); }}
+.rem ul {{ margin:.35rem 0; padding-left:1.2rem; }}
+.rem li {{ margin:.25rem 0; line-height:1.35; }}
 .kind {{
   display:inline-block; font-size:.7rem; text-transform:uppercase;
   letter-spacing:.06em; padding:.15rem .4rem; border-radius:3px; margin-bottom:.5rem;
@@ -463,6 +484,18 @@ footer {{ padding:1rem 1.5rem; border-top:1px solid var(--line); color:var(--mut
     const e = events[idx];
     const vc = verdictClass(e.verdict || "");
     const kclass = "kind-" + (e.kind || "observation") + (e.kind === "verdict" && vc ? " " + vc : "");
+    let remHtml = "";
+    const r = e.remediation;
+    if (r && (r.checks || []).length) {{
+      const sev = (r.severity || "info").toLowerCase();
+      const cls = sev === "p0" ? "p0" : (sev === "ok" ? "ok" : "");
+      const checks = (r.checks || []).map(c => `<li>${{escapeHtml(c)}}</li>`).join("");
+      const where = (r.where_to_look || []).map(w => `<code>${{escapeHtml(w)}}</code>`).join(" · ");
+      remHtml = `<div class="rem ${{cls}}"><h3>{html.escape(rem_h)} · ${{escapeHtml(r.title || "")}}</h3>
+        <ul>${{checks}}</ul>
+        <p class="muted">look: ${{where}}</p>
+        <p class="muted">${{escapeHtml(r.disclaimer || "")}}</p></div>`;
+    }}
     stage.innerHTML = `
       <div class="kind ${{kclass}}">${{escapeHtml(e.kind || "")}}</div>
       <div class="big">${{escapeHtml(e.label || "")}}</div>
@@ -470,7 +503,8 @@ footer {{ padding:1rem 1.5rem; border-top:1px solid var(--line); color:var(--mut
         ${{e.fault_kind ? " · fault=" + escapeHtml(e.fault_kind) : ""}}
         ${{e.verdict ? " · verdict=" + escapeHtml(e.verdict) : ""}}
         ${{e.target ? " · target=" + escapeHtml(e.target) : ""}}</div>
-      <p>${{escapeHtml(e.detail || "")}}</p>`;
+      <p>${{escapeHtml(e.detail || "")}}</p>
+      ${{remHtml}}`;
     renderList();
   }}
   function stop() {{
@@ -529,6 +563,7 @@ def write_monitor(
         suite=suite,
         suite_path=suite_path,
         ledger_path=ledger_path,
+        lang=lang,
     )
     out_dir = Path(out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
