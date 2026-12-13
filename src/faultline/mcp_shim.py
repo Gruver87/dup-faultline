@@ -17,7 +17,17 @@ from dataclasses import dataclass, field
 from typing import Any, Dict, Iterator, List, Optional
 
 FAULT_KINDS = frozenset(
-    {"none", "drop", "delay", "corrupt", "error", "empty", "duplicate"}
+    {
+        "none",
+        "drop",
+        "delay",
+        "corrupt",
+        "error",
+        "empty",
+        "duplicate",
+        "rate_limit",
+        "reorder",
+    }
 )
 
 
@@ -25,10 +35,11 @@ FAULT_KINDS = frozenset(
 class McpShimFault:
     """One inject rule for a JSON-RPC message stream."""
 
-    kind: str  # drop | delay | corrupt | error | empty | duplicate | none
+    kind: str  # drop|delay|corrupt|error|empty|duplicate|rate_limit|reorder|none
     delay_ms: int = 0
     match_method: Optional[str] = None  # e.g. tools/call
     applied: int = 0
+    rate_limit_remaining: int = 0  # for rate_limit: allow N then error
 
     def __post_init__(self) -> None:
         if self.kind not in FAULT_KINDS:
@@ -225,19 +236,85 @@ class McpStdioShim:
             self.fault.applied -= 1
             # Marker prefix so proxy can detect duplicate without re-parsing intent
             return "__FAULTLINE_DUP__" + raw
+        if kind == "rate_limit":
+            # First N responses pass; then JSON-RPC error (mcp-chaos spirit)
+            if self.fault.rate_limit_remaining > 0:
+                self.fault.rate_limit_remaining -= 1
+                self.observations.append(
+                    McpShimObservation(
+                        request_id=rid,
+                        method="(response)",
+                        fault_kind="rate_limit",
+                        upstream_forwarded=True,
+                        response_emitted=True,
+                        note="within rate budget",
+                    )
+                )
+                self.fault.applied -= 1
+                return raw
+            err = {
+                "jsonrpc": "2.0",
+                "id": rid,
+                "error": {
+                    "code": -32029,
+                    "message": "faultline.mcp_shim rate_limit",
+                    "data": {"__faultline_rate_limit": True},
+                },
+            }
+            self.observations.append(
+                McpShimObservation(
+                    request_id=rid,
+                    method="(response)",
+                    fault_kind="rate_limit",
+                    upstream_forwarded=True,
+                    response_emitted=True,
+                    note="rate exceeded — error injected",
+                )
+            )
+            self.fault.applied -= 1
+            return json.dumps(err, ensure_ascii=False)
+        if kind == "reorder":
+            # Hold this response; next response swaps order (batch of 2)
+            self.observations.append(
+                McpShimObservation(
+                    request_id=rid,
+                    method="(response)",
+                    fault_kind="reorder",
+                    upstream_forwarded=True,
+                    response_emitted=True,
+                    note="reorder buffer — proxy swaps with next response",
+                )
+            )
+            self.fault.applied -= 1
+            return "__FAULTLINE_REORDER__" + raw
         return raw
 
     def process_stream(self, lines: Iterator[str]) -> Iterator[str]:
+        hold: Optional[str] = None
         for line in lines:
             out = self.process_line(line if line.endswith("\n") else line + "\n")
-            if out is not None:
-                if out.startswith("__FAULTLINE_DUP__"):
-                    body = out[len("__FAULTLINE_DUP__") :]
-                    body = body if body.endswith("\n") else body + "\n"
-                    yield body
-                    yield body
+            if out is None:
+                continue
+            if out.startswith("__FAULTLINE_DUP__"):
+                body = out[len("__FAULTLINE_DUP__") :]
+                body = body if body.endswith("\n") else body + "\n"
+                yield body
+                yield body
+                continue
+            if out.startswith("__FAULTLINE_REORDER__"):
+                body = out[len("__FAULTLINE_REORDER__") :]
+                body = body if body.endswith("\n") else body + "\n"
+                if hold is None:
+                    hold = body
                 else:
-                    yield out if out.endswith("\n") else out + "\n"
+                    # swap: emit current first, then held
+                    yield body
+                    yield hold
+                    hold = None
+                continue
+            yield out if out.endswith("\n") else out + "\n"
+        if hold is not None:
+            yield hold
 
     def pipe_lines(self, lines: List[str]) -> List[str]:
         """Live transformer over a batch of JSON-RPC lines (ChaosMCP pipe spirit)."""

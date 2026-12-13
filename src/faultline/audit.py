@@ -56,6 +56,21 @@ EVIDENCE: Dict[str, Dict[str, Any]] = {
         "faults": [],
         "commands": ["faultline correlate"],
     },
+    "duplicate_write": {
+        "modules": ["faultline.dupwrite", "faultline.hypotheses"],
+        "faults": [],
+        "commands": ["faultline dupwrite"],
+    },
+    "http_status_inject": {
+        "modules": ["faultline.http_toxic"],
+        "faults": [],
+        "commands": ["faultline http-toxic"],
+    },
+    "mcp_config_collision": {
+        "modules": ["faultline.mcp_doctor"],
+        "faults": [],
+        "commands": ["faultline mcp-doctor"],
+    },
     "stale_claim": {
         "modules": ["faultline.faults", "faultline.targets"],
         "faults": ["stale_claim"],

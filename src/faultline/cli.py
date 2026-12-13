@@ -167,10 +167,26 @@ def main(argv: Optional[List[str]] = None) -> int:
     p_proxy.add_argument(
         "--fault",
         default="drop",
-        choices=["none", "drop", "delay", "corrupt", "error", "empty", "duplicate"],
+        choices=[
+            "none",
+            "drop",
+            "delay",
+            "corrupt",
+            "error",
+            "empty",
+            "duplicate",
+            "rate_limit",
+            "reorder",
+        ],
     )
     p_proxy.add_argument("--match", default="tools/call", help="JSON-RPC method match")
     p_proxy.add_argument("--delay-ms", type=int, default=0)
+    p_proxy.add_argument(
+        "--rate-budget",
+        type=int,
+        default=0,
+        help="For rate_limit: responses allowed before error",
+    )
     p_proxy.add_argument(
         "--fail-open",
         action="store_true",
@@ -195,7 +211,17 @@ def main(argv: Optional[List[str]] = None) -> int:
     p_proxydemo.add_argument(
         "--fault",
         default="drop",
-        choices=["none", "drop", "delay", "corrupt", "error", "empty", "duplicate"],
+        choices=[
+            "none",
+            "drop",
+            "delay",
+            "corrupt",
+            "error",
+            "empty",
+            "duplicate",
+            "rate_limit",
+            "reorder",
+        ],
     )
 
     p_corr = sub.add_parser(
@@ -260,6 +286,48 @@ def main(argv: Optional[List[str]] = None) -> int:
     p_sarif.add_argument("--suite-json", type=Path, required=True)
     p_sarif.add_argument("--out", type=Path, default=None)
 
+    p_dup = sub.add_parser(
+        "dupwrite",
+        help="Duplicate-write detector (blind retry → SILENT_GREEN)",
+    )
+    p_dup.add_argument(
+        "--calls",
+        type=Path,
+        required=True,
+        help="JSON list of {name,arguments} or observation rows",
+    )
+    p_dup.add_argument(
+        "--no-fault-window",
+        action="store_true",
+        help="Mark fault window inactive → UNVERIFIABLE",
+    )
+
+    p_http = sub.add_parser(
+        "http-toxic",
+        help="Loopback HTTP status-inject probe (litmus spirit)",
+    )
+    p_http.add_argument("--status", type=int, default=503)
+    p_http.add_argument(
+        "--liar",
+        action="store_true",
+        help="Simulate client that trusts ready body on HTTPError",
+    )
+
+    p_mdoc = sub.add_parser(
+        "mcp-doctor",
+        help="Scan MCP config for collisions/missing commands (never PASS)",
+    )
+    p_mdoc.add_argument("config", type=Path)
+
+    p_ci = sub.add_parser(
+        "ci",
+        help="Scaffold CI (litmus-lite ci github spirit)",
+    )
+    p_ci_sub = p_ci.add_subparsers(dest="ci_cmd", required=True)
+    p_ci_gh = p_ci_sub.add_parser("github", help="Write .github/workflows/faultline.yml")
+    p_ci_gh.add_argument("--root", type=Path, default=Path("."))
+    p_ci_gh.add_argument("--force", action="store_true")
+
     args = parser.parse_args(argv)
 
     if args.cmd == "doctor":
@@ -279,8 +347,9 @@ def main(argv: Optional[List[str]] = None) -> int:
                 "next_steps": [
                     "faultline selftest",
                     "faultline mcp-proxy-demo --fault drop",
+                    "faultline http-toxic",
+                    "faultline ci github",
                     "faultline catalog",
-                    "faultline portrait --lang ru",
                     "faultline run --jobs 4 --seed ci-1 --portrait .faultline/portrait",
                 ],
                 "exit_codes": exit_codes_help(),
@@ -513,6 +582,7 @@ def main(argv: Optional[List[str]] = None) -> int:
             fail_closed=not bool(args.fail_open),
             observations_path=args.observe,
             framed=bool(args.framed),
+            rate_budget=int(getattr(args, "rate_budget", 0) or 0),
         )
         # Interactive proxy already streamed to stdout; print ledger to stderr path via JSON last
         _print(ledger)
@@ -618,6 +688,60 @@ def main(argv: Optional[List[str]] = None) -> int:
             sys.stdout.write(text)
         silent = int((suite.get("summary") or {}).get("silent_green") or 0)
         return EXIT_RUPTURE if silent > 0 else EXIT_CLEAN
+
+    if args.cmd == "dupwrite":
+        from faultline.dupwrite import (
+            events_from_tools_call_params,
+            ingest_observations,
+            judge_duplicate_writes,
+        )
+
+        raw = json.loads(args.calls.read_text(encoding="utf-8"))
+        if isinstance(raw, dict) and "calls" in raw:
+            rows = events_from_tools_call_params(raw["calls"])
+        elif isinstance(raw, list):
+            if raw and "method" in (raw[0] or {}):
+                rows = raw
+            else:
+                rows = events_from_tools_call_params(raw)
+        else:
+            _print({"ok": False, "error": "calls JSON must be list or {calls:[]}"})
+            return EXIT_USAGE
+        led = ingest_observations(
+            rows, fault_active=not bool(args.no_fault_window)
+        )
+        result = judge_duplicate_writes(led)
+        _print(result)
+        if result.get("verdict") == "SILENT_GREEN":
+            return EXIT_RUPTURE
+        if result.get("verdict") == "UNVERIFIABLE":
+            return EXIT_CANNOT_PROCEED
+        return EXIT_CLEAN
+
+    if args.cmd == "http-toxic":
+        from faultline.http_toxic import run_http_status_probe
+
+        probe = run_http_status_probe(
+            status=int(args.status), liar_client=bool(args.liar)
+        )
+        _print(probe)
+        return EXIT_CLEAN if probe.get("verdict") == "FAIL_CLOSED" else EXIT_RUPTURE
+
+    if args.cmd == "mcp-doctor":
+        from faultline.mcp_doctor import doctor_mcp_config
+
+        result = doctor_mcp_config(args.config)
+        _print(result)
+        return EXIT_CLEAN if result.get("ok") else EXIT_CANNOT_PROCEED
+
+    if args.cmd == "ci":
+        if args.ci_cmd == "github":
+            from faultline.ci_scaffold import write_github_workflow
+
+            result = write_github_workflow(args.root, force=bool(args.force))
+            _print(result)
+            return EXIT_CLEAN if result.get("ok") else EXIT_CANNOT_PROCEED
+        return EXIT_USAGE
 
     return EXIT_USAGE
 

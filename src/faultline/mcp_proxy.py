@@ -133,6 +133,7 @@ def run_mcp_proxy(
     client_out: Optional[TextIO] = None,
     timeout_sec: Optional[float] = None,
     framed: bool = False,
+    rate_budget: int = 0,
 ) -> Dict[str, Any]:
     """Spawn upstream MCP server and proxy stdio through the honesty shim.
 
@@ -148,6 +149,7 @@ def run_mcp_proxy(
         kind=fault_kind,
         delay_ms=delay_ms,
         match_method=match_method or None,
+        rate_limit_remaining=int(rate_budget),
     )
     shim = McpStdioShim(fault=fault, fail_closed=fail_closed)
     receipt = make_receipt(
@@ -242,7 +244,17 @@ def run_mcp_proxy(
     faults_applied = sum(
         1
         for o in shim.observations
-        if o.fault_kind in ("drop", "corrupt", "error", "empty", "duplicate", "delay")
+        if o.fault_kind
+        in (
+            "drop",
+            "corrupt",
+            "error",
+            "empty",
+            "duplicate",
+            "delay",
+            "rate_limit",
+            "reorder",
+        )
         and o.method == "(response)"
     )
     client_saw_ok = faults_applied == 0 and drops == 0 and shim.internal_errors == 0

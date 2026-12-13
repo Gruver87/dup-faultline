@@ -19,9 +19,10 @@ jobs:
         run: |
           faultline validate --strict .faultline/scenario.toml
           set +e
-          faultline run --scenario .faultline/scenario.toml --matrix-md faultline-matrix.md --report-md faultline-report.md
+          faultline run --scenario .faultline/scenario.toml --matrix-md faultline-matrix.md --report-md faultline-report.md --junit faultline-honesty.xml
           code=$?
           set -e
+          # 0 = no SILENT_GREEN (not PASS); 3 = honesty rupture
           exit $code
       - uses: actions/upload-artifact@v4
         if: always()

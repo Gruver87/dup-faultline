@@ -15,6 +15,7 @@ SUPPORTED = frozenset(
         "dimension_exercised",
         "max_unverifiable",
         "no_banned_vocab_cells",
+        "no_duplicate_write",
     }
 )
 
@@ -89,4 +90,13 @@ def _eval_one(
         # for claim-language focus.
         n = int(summary.get("silent_green") or 0)
         return n == 0, f"silent_green={n} (claim-language pressure)"
+    if kind == "no_duplicate_write":
+        dup = suite.get("duplicate_writes") or {}
+        if not dup:
+            return False, "no duplicate_writes ledger on suite (dimension unexercised)"
+        from faultline.vocab import SILENT_GREEN as SG
+
+        if dup.get("verdict") == SG:
+            return False, dup.get("reason") or "duplicate writes present"
+        return True, dup.get("reason") or "no duplicate writes"
     return False, "unreachable"

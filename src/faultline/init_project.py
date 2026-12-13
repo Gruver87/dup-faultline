@@ -31,16 +31,18 @@ jobs:
         run: |
           faultline validate --strict .faultline/scenario.toml
           set +e
-          faultline run --scenario .faultline/scenario.toml --matrix-md faultline-matrix.md
+          faultline run --scenario .faultline/scenario.toml --matrix-md faultline-matrix.md --junit faultline-honesty.xml
           code=$?
           set -e
-          # 0 = no SILENT_GREEN this run (still not PASS); 1 = honesty failure
+          # 0 = no SILENT_GREEN this run (still not PASS); 3 = honesty rupture
           exit $code
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: faultline-matrix
-          path: faultline-matrix.md
+          path: |
+            faultline-matrix.md
+            faultline-honesty.xml
 """
 
 MCP_SNIPPET = {
@@ -61,9 +63,9 @@ faultline run --scenario .faultline/scenario.toml --matrix-md .faultline/matrix.
 faultline explain --suite-json .faultline/last-suite.json --lang ru
 ```
 
-- Exit `1` = at least one `SILENT_GREEN` (honesty failure).
+- Exit `3` = at least one `SILENT_GREEN` (honesty rupture).
 - Exit `0` = no silent-green **in this run** — still **not** PASS / soak / audit.
-- `ready` is always `false`.
+- `ready` is always `false`. Prefer: `faultline ci github` for a full workflow.
 """
 
 

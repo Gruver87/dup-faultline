@@ -33,6 +33,10 @@ faultline run --junit .faultline/honesty.xml --portrait .faultline/portrait
 | `network-toxic --mode limit_data|packet_slice` | Cap bytes / chunk+delay (loopback) |
 | `replay` | Hermetic sealed pack + hypotheses |
 | `sarif` / `run --sarif` | SILENT_GREEN → SARIF 2.1 findings |
+| `dupwrite` | Blind retry double-write → rupture |
+| `http-toxic` | Loopback HTTP status-inject |
+| `mcp-doctor` | MCP config collisions / missing cmds |
+| `ci github` | Write honesty workflow (exit 3) |
 | `init` / `demo` | Scaffold / one-shot artifacts |
 
 Exit `3` = ≥1 `SILENT_GREEN` (honesty rupture). Exit `0` = no silent-green **this run** — still not PASS.

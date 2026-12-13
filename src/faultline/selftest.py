@@ -182,6 +182,48 @@ def run_selftest() -> Dict[str, Any]:
     )
     add("sarif_findings", len(sar["runs"][0]["results"]) >= 1)
 
+    # 7f) dupwrite + http-toxic + mcp-doctor
+    from faultline.dupwrite import (
+        events_from_tools_call_params,
+        ingest_observations,
+        judge_duplicate_writes,
+    )
+    from faultline.http_toxic import run_http_status_probe
+    from faultline.mcp_doctor import doctor_mcp_config
+
+    calls = events_from_tools_call_params(
+        [
+            {"name": "write_file", "arguments": {"path": "/tmp/a", "content": "1"}},
+            {"name": "write_file", "arguments": {"path": "/tmp/a", "content": "2"}},
+        ]
+    )
+    dw = judge_duplicate_writes(ingest_observations(calls, fault_active=True))
+    add("dupwrite_rupture", dw.get("verdict") == SILENT_GREEN, dw.get("reason", ""))
+    http_ok = run_http_status_probe(status=503, liar_client=False)
+    add("http_toxic_honest", http_ok.get("verdict") == FAIL_CLOSED, str(http_ok.get("verdict")))
+    http_lie = run_http_status_probe(status=503, liar_client=True)
+    add("http_toxic_liar", http_lie.get("verdict") == SILENT_GREEN, str(http_lie.get("verdict")))
+    with tempfile.TemporaryDirectory(prefix="fl-mcpdoc-") as td3:
+        mcp_path = Path(td3) / "mcp.json"
+        mcp_path.write_text(
+            json.dumps(
+                {
+                    "mcpServers": {
+                        "a": {"command": "python", "args": ["-m", "x"]},
+                        "b": {"command": "python", "args": ["-m", "x"]},
+                    }
+                }
+            ),
+            encoding="utf-8",
+        )
+        doc = doctor_mcp_config(mcp_path, check_commands=False)
+        add(
+            "mcp_doctor_collision",
+            doc.get("ok") is False
+            and any("COLLISION" in h for h in (doc.get("holes") or [])),
+            str(doc.get("holes")),
+        )
+
     # 8) Seed stability + diagnose + compare + catalog
     from faultline.catalog import catalog_summary
     from faultline.compare import compare_signatures

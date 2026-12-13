@@ -93,7 +93,8 @@ Peers in scope: **litmus-lite**, **Toxiproxy**, **ChaosMCP / mcpfault**, **Chaos
 P1 progress in 0.2.7: bandwidth toxic, seed-stable receipts, honesty hypotheses, MCP `pipe_lines`, py.typed packaged.  
 P1 closed in 0.2.8: **live `mcp-proxy`** (fail-closed default), `correlate`, slicer→limit_data, MCP `error`/`empty`/`duplicate`.  
 P1/P2 closed in 0.2.9: Content-Length `--framed`, `packet_slice`/`slow_close`, `replay`, SARIF.  
-Still open (P2): HTTP streamable MCP; PyPI OIDC publish workflow.
+P0/P1 closed in 0.2.11: duplicate-write gate, MCP rate_limit/reorder, HTTP status-inject, mcp-doctor, `ci github`.  
+Still open (P2): HTTP streamable MCP; PyPI OIDC publish; Jepsen-style shrink.
 
 ---
 

@@ -1,5 +1,16 @@
 ﻿# Changelog — DUP Faultline
 
+## 0.2.11
+
+- Triple-auditor vs Toxiproxy / litmus-lite / mcp-chaos / agentchaos / Chaos Mesh:
+  - **`faultline dupwrite`** + hyp `no_duplicate_write` (blind retry → SILENT_GREEN)
+  - MCP shim **`rate_limit`** / **`reorder`**
+  - **`faultline http-toxic`** loopback status-inject (+ `--liar` client)
+  - **`faultline mcp-doctor`** config collision / missing command holes
+  - **`faultline ci github`** workflow scaffold (exit 3 rupture gate)
+  - Init GHA docs aligned to exit **3**
+- Soak / PASS: **not** claimed
+
 ## 0.2.10
 
 - Fix: `faultline replay` exit `0` was swallowed by `hint or DEFAULT` (CI smoke red).
