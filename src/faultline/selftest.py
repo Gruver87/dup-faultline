@@ -811,6 +811,30 @@ def run_selftest() -> Dict[str, Any]:
         ),
     )
 
+    # 7y) 0.2.30 — finish slice
+    from faultline.baseline_holes import check_suite_against_baseline
+    from faultline.mcp_tasks_admit import judge_idempotency_events
+    from faultline.safe_io import find_secret_hits
+    from faultline.wire_ledger import build_wire_ledger
+
+    _bl = check_suite_against_baseline(
+        {"cells": [{"target": "silent_green", "fault_id": "timeout", "verdict": SILENT_GREEN}]},
+        {"silent_green": ["silent_green:timeout"]},
+    )
+    add("baseline_holes_match", bool(_bl.get("baseline_gate_ok")))
+    _wl = build_wire_ledger(
+        declared=["2025-11-25", "2026-07-28"], exercised=["2025-11-25"]
+    )
+    add("wire_ledger_gap", "2026-07-28" in (_wl.get("missing") or []))
+    _ti = judge_idempotency_events(
+        [
+            {"idempotency_key": "k", "request_digest": "a", "outcome": "NEW_TASK"},
+            {"idempotency_key": "k", "request_digest": "b", "outcome": "NEW_TASK"},
+        ]
+    )
+    add("tasks_admit_collision", _ti.get("verdict") == SILENT_GREEN)
+    add("safe_io_hits", "sk_prefix" in find_secret_hits("sk-abcdefghijklmnop"))
+
     # 8) Seed stability + diagnose + compare + catalog
     from faultline.catalog import catalog_summary
     from faultline.compare import compare_signatures

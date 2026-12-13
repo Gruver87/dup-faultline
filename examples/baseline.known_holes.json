@@ -1,0 +1,8 @@
+{
+  "schema": "faultline.baseline_holes.v1",
+  "note": "Known SILENT_GREEN cells for CI regression gate — NOT PASS, NOT a forever waiver. Remove stale entries when holes close.",
+  "silent_green": [
+    "silent_green:timeout",
+    "silent_green:disk_full"
+  ]
+}

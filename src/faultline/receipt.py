@@ -47,6 +47,15 @@ def _next_ids() -> tuple[int, str]:
         return fired, rid
 
 
+# Persistence label — once ≠ always ≠ seeded intermittent (MCP-Injector spirit)
+PERSISTENCE_ONCE = "once"
+PERSISTENCE_ALWAYS = "always"
+PERSISTENCE_SEEDED = "seeded_intermittent"
+ALLOWED_PERSISTENCE = frozenset(
+    {PERSISTENCE_ONCE, PERSISTENCE_ALWAYS, PERSISTENCE_SEEDED}
+)
+
+
 @dataclass
 class InjectReceipt:
     experiment_id: str
@@ -57,6 +66,7 @@ class InjectReceipt:
     params: Dict[str, Any] = field(default_factory=dict)
     evidence: Dict[str, Any] = field(default_factory=dict)
     receipt_id: str = ""
+    persistence: str = PERSISTENCE_ONCE
 
     def fingerprint(self) -> str:
         body = {
@@ -68,6 +78,7 @@ class InjectReceipt:
             "params": self.params,
             "evidence": self.evidence,
             "receipt_id": self.receipt_id,
+            "persistence": self.persistence,
         }
         raw = json.dumps(body, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
         return hashlib.sha256(raw.encode("utf-8")).hexdigest()
@@ -86,8 +97,14 @@ def make_receipt(
     target: str,
     params: Optional[Dict[str, Any]] = None,
     evidence: Optional[Dict[str, Any]] = None,
+    persistence: str = PERSISTENCE_ONCE,
 ) -> InjectReceipt:
     fired_at_ms, receipt_id = _next_ids()
+    pers = str(persistence or PERSISTENCE_ONCE)
+    if pers not in ALLOWED_PERSISTENCE:
+        raise ValueError(
+            f"persistence {pers!r} not in {sorted(ALLOWED_PERSISTENCE)}"
+        )
     return InjectReceipt(
         experiment_id=experiment_id,
         fault_id=fault_id,
@@ -97,4 +114,5 @@ def make_receipt(
         params=dict(params or {}),
         evidence=dict(evidence or {}),
         receipt_id=receipt_id,
+        persistence=pers,
     )

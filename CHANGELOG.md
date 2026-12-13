@@ -1,5 +1,16 @@
 ﻿# Changelog — DUP Faultline
 
+## 0.2.30
+
+- **Finish honesty slice** (close deferred Qwen/principal backlog)
+  - Known-holes **baseline** gate (`faultline baseline`, `run --baseline-holes`) — unexpected + stale fail; listed ≠ PASS
+  - **Wire-era ledger** (`faultline wire-ledger`, scenario `wires`/`wire`) — one MCP wire ≠ the other
+  - **Tasks admit** (`faultline tasks-admit`) — idempotency collision + cancel≠stop holes
+  - **`--safe-write`** — refuse suite trails with unredacted secret shapes
+  - Opt-in **`single_fault`** scenario gate; receipt **`persistence`** label
+- Deliberation: `docs/deliberation/triple_audit_0.2.30.md`
+- Soak / PASS: **not** claimed
+
 ## 0.2.29
 
 - **Honesty Monitor · Incident-rail Seismograph** — modern offline dashboard redesign

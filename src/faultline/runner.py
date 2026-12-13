@@ -221,6 +221,8 @@ def run_suite(
     jobs: int = 1,
     seed: Optional[str] = None,
     hypotheses: Optional[Sequence[Dict[str, Any]]] = None,
+    wires: Optional[Sequence[str]] = None,
+    wire: Optional[str] = None,
 ) -> Dict[str, Any]:
     clear_dynamic_targets()
     cmd_list = list(command_targets) if command_targets else None
@@ -316,9 +318,27 @@ def run_suite(
     # canary exercised only if canary_token fault ran
     untested_suite = [d for d in dims if d not in exercised_suite]
 
+    wire_report = None
+    if wires:
+        from faultline.wire_ledger import build_wire_ledger
+
+        exercised_wires = [str(wire)] if wire else []
+        wire_report = build_wire_ledger(
+            declared=list(wires),
+            exercised=exercised_wires,
+            experiment_id=exp,
+        )
+        for d in wire_report.get("dimensions_untested") or []:
+            if d not in untested_suite:
+                untested_suite.append(d)
+
     matrix = _matrix_from_cells(cells)
     summary = _summarize(cells, untested_suite)
     warnings = _suite_warnings(cells, untested_suite, summary)
+    if wire_report and wire_report.get("missing"):
+        warnings.append(
+            "wire eras untested: " + ",".join(wire_report.get("missing") or [])
+        )
     hyp_report = None
     if hypotheses:
         from faultline.hypotheses import evaluate_hypotheses
@@ -335,6 +355,7 @@ def run_suite(
             warnings.append(
                 "honesty hypotheses failed: " + ",".join(hyp_report.get("failed") or [])
             )
+
     out = {
         "schema": "faultline.suite.v2",
         "experiment_id": exp,
@@ -355,6 +376,9 @@ def run_suite(
         "warnings": warnings,
         "hypotheses_declared": list(hypotheses) if hypotheses else None,
         "hypotheses": hyp_report,
+        "wires_declared": list(wires) if wires else None,
+        "wire_exercised": str(wire) if wire else None,
+        "wire_ledger": wire_report,
         "matrix": matrix,
         "summary": summary,
         "does_not_prove": [
@@ -365,6 +389,7 @@ def run_suite(
             "absence of bugs",
             "network_toxic (unless exercised)",
             "mcp_shim (unless exercised)",
+            "other MCP wire eras (unless exercised)",
         ],
         "note": "Matrix certifies observed honesty under injectors — never PASS.",
     }

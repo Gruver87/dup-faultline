@@ -30,6 +30,10 @@ KNOWN_SCENARIO_KEYS = frozenset(
         "seed",
         "jobs",
         "hypotheses",
+        "allow_compound",
+        "single_fault",
+        "wires",
+        "wire",
     }
 )
 
@@ -123,6 +127,32 @@ def validate_scenario(
         if f not in known_f:
             errors.append(f"unknown fault: {f!r}; known={sorted(known_f)}")
 
+    # Opt-in single-fault gate (matrix suites stay multi-fault by default)
+    single_fault = bool(data.get("single_fault", False))
+    allow_compound = bool(data.get("allow_compound", not single_fault))
+    non_baseline = [f for f in faults if f != "baseline"]
+    if single_fault and len(non_baseline) > 1 and not allow_compound:
+        errors.append(
+            "single_fault=true but multiple non-baseline faults "
+            f"{non_baseline!r} — set allow_compound=true only if compound is intentional"
+        )
+
+    wires = data.get("wires")
+    if wires is not None:
+        if not isinstance(wires, list) or not all(isinstance(x, str) for x in wires):
+            errors.append("wires must be a list of strings")
+        else:
+            from faultline.wire_ledger import KNOWN_WIRES
+
+            for w in wires:
+                if w not in KNOWN_WIRES:
+                    errors.append(f"unknown wire {w!r}; known={sorted(KNOWN_WIRES)}")
+    wire = data.get("wire")
+    if wire is not None and not isinstance(wire, str):
+        errors.append("wire must be a string")
+    if isinstance(wire, str) and wires and wire not in wires:
+        errors.append(f"wire {wire!r} not in declared wires {wires!r}")
+
     if "note" in data and not isinstance(data["note"], str):
         errors.append("note must be a string")
 
@@ -194,6 +224,10 @@ def scenario_to_run_kwargs(data: Dict[str, Any]) -> Dict[str, Any]:
         out["seed"] = str(data["seed"])
     if data.get("jobs") is not None:
         out["jobs"] = int(data["jobs"])
+    if data.get("wires") is not None:
+        out["wires"] = list(data["wires"])
+    if data.get("wire") is not None:
+        out["wire"] = str(data["wire"])
     return out
 
 

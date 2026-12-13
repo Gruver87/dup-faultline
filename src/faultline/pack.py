@@ -161,6 +161,7 @@ def verify_pack(pack_dir: Path) -> Dict[str, Any]:
             "params": r.get("params") or {},
             "evidence": r.get("evidence") or {},
             "receipt_id": r.get("receipt_id"),
+            "persistence": r.get("persistence") or "once",
         }
         recomputed, _ = sha256_canonical(body)
         if recomputed != fp:

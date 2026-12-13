@@ -439,6 +439,36 @@ EVIDENCE: Dict[str, Dict[str, Any]] = {
         "faults": [],
         "commands": ["faultline run --github-annotations …"],
     },
+    "baseline_holes": {
+        "modules": ["faultline.baseline_holes"],
+        "faults": [],
+        "commands": ["faultline baseline --suite-json … --baseline …"],
+    },
+    "wire_era_ledger": {
+        "modules": ["faultline.wire_ledger", "faultline.runner"],
+        "faults": [],
+        "commands": ["faultline wire-ledger --declared 2025-11-25,2026-07-28"],
+    },
+    "tasks_admit_holes": {
+        "modules": ["faultline.mcp_tasks_admit"],
+        "faults": [],
+        "commands": ["faultline tasks-admit"],
+    },
+    "secret_trail_refuse": {
+        "modules": ["faultline.safe_io"],
+        "faults": [],
+        "commands": ["faultline run --safe-write --save-suite …"],
+    },
+    "single_fault_gate": {
+        "modules": ["faultline.scenario"],
+        "faults": [],
+        "commands": ["faultline validate --strict"],
+    },
+    "persistence_label": {
+        "modules": ["faultline.receipt"],
+        "faults": [],
+        "commands": ["faultline run (receipt.persistence)"],
+    },
     "remediation_cards": {
         "modules": ["faultline.remediation", "faultline.diagnose"],
         "faults": [],

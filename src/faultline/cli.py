@@ -114,6 +114,17 @@ def main(argv: Optional[List[str]] = None) -> int:
         default=None,
         help="Write GitHub Actions annotations (error=SILENT_GREEN; not PASS)",
     )
+    p_run.add_argument(
+        "--baseline-holes",
+        type=Path,
+        default=None,
+        help="Known SILENT_GREEN baseline YAML/JSON (unexpected/stale → fail)",
+    )
+    p_run.add_argument(
+        "--safe-write",
+        action="store_true",
+        help="Refuse writing suite/artifacts if unredacted secrets detected",
+    )
 
     p_explain = sub.add_parser("explain", help="Plain-language suite / verdict explanation")
     p_explain.add_argument("--suite-json", type=Path, required=True)
@@ -632,6 +643,38 @@ def main(argv: Optional[List[str]] = None) -> int:
         help="JSON list of {fault_touched,final_answer_ok,ground_truth_ok}",
     )
 
+    p_base = sub.add_parser(
+        "baseline",
+        help="Check suite vs known-holes baseline (never PASS waiver)",
+    )
+    p_base.add_argument("--suite-json", type=Path, required=True)
+    p_base.add_argument("--baseline", type=Path, required=True)
+
+    p_wire = sub.add_parser(
+        "wire-ledger",
+        help="MCP wire-era ledger (one wire ≠ the other; never PASS)",
+    )
+    p_wire.add_argument(
+        "--declared",
+        required=True,
+        help="Comma list e.g. 2025-11-25,2026-07-28",
+    )
+    p_wire.add_argument(
+        "--exercised",
+        default="",
+        help="Comma list of wires exercised this run",
+    )
+
+    p_tadm = sub.add_parser(
+        "tasks-admit",
+        help="MCP Tasks idempotency / cancel≠stop hole ledger (never PASS)",
+    )
+    p_tadm.add_argument(
+        "events",
+        type=Path,
+        help="JSON {idempotency:[...]} and/or {cancel:[...]} or events list",
+    )
+
     p_pol = sub.add_parser(
         "policy-lab",
         help="Scripted naive/retry × fault hole matrix (no LLM, never %)",
@@ -794,11 +837,28 @@ def main(argv: Optional[List[str]] = None) -> int:
                 human_report_md(suite, lang=args.lang), encoding="utf-8"
             )
         if args.save_suite:
-            args.save_suite.parent.mkdir(parents=True, exist_ok=True)
-            args.save_suite.write_text(
-                json.dumps(suite, indent=2, ensure_ascii=False) + "\n",
-                encoding="utf-8",
-            )
+            body = json.dumps(suite, indent=2, ensure_ascii=False) + "\n"
+            if getattr(args, "safe_write", False):
+                from faultline.safe_io import safe_write_text
+
+                wr = safe_write_text(args.save_suite, body, context="suite.json")
+                if not wr.get("ok"):
+                    _print(wr)
+                    return EXIT_CANNOT_PROCEED
+            else:
+                args.save_suite.parent.mkdir(parents=True, exist_ok=True)
+                args.save_suite.write_text(body, encoding="utf-8")
+            suite["suite_json"] = str(args.save_suite)
+        if getattr(args, "baseline_holes", None):
+            from faultline.baseline_holes import check_suite_against_baseline
+
+            base = check_suite_against_baseline(suite, args.baseline_holes)
+            suite["baseline_holes"] = base
+            if not base.get("baseline_gate_ok"):
+                _print({"baseline_holes": base})
+                if base.get("unexpected"):
+                    return EXIT_RUPTURE
+                return EXIT_CANNOT_PROCEED
         if args.seal:
             sealed = seal_suite(suite, args.seal)
             suite["seal"] = {
@@ -1479,6 +1539,45 @@ def main(argv: Optional[List[str]] = None) -> int:
         result = build_task_hole_ledger(list(tasks))
         _print(result)
         if result.get("verdict") == "UNVERIFIABLE":
+            return EXIT_CANNOT_PROCEED
+        return EXIT_CLEAN
+
+    if args.cmd == "baseline":
+        from faultline.baseline_holes import check_suite_against_baseline
+
+        suite = json.loads(args.suite_json.read_text(encoding="utf-8"))
+        result = check_suite_against_baseline(suite, args.baseline)
+        _print(result)
+        if result.get("verdict") == "UNVERIFIABLE" or not result.get("ok"):
+            return EXIT_CANNOT_PROCEED
+        if not result.get("baseline_gate_ok"):
+            if result.get("unexpected"):
+                return EXIT_RUPTURE
+            return EXIT_CANNOT_PROCEED
+        return EXIT_CLEAN
+
+    if args.cmd == "wire-ledger":
+        from faultline.wire_ledger import build_wire_ledger
+
+        declared = [x.strip() for x in str(args.declared).split(",") if x.strip()]
+        exercised = [x.strip() for x in str(args.exercised).split(",") if x.strip()]
+        result = build_wire_ledger(declared=declared, exercised=exercised)
+        _print(result)
+        if result.get("verdict") == "UNVERIFIABLE" or not result.get("ok"):
+            return EXIT_CANNOT_PROCEED
+        return EXIT_CLEAN
+
+    if args.cmd == "tasks-admit":
+        from faultline.mcp_tasks_admit import judge_tasks_admit_file
+
+        data = json.loads(args.events.read_text(encoding="utf-8"))
+        if not isinstance(data, dict):
+            data = {"events": data}
+        result = judge_tasks_admit_file(data)
+        _print(result)
+        if result.get("verdict") == "SILENT_GREEN":
+            return EXIT_RUPTURE
+        if result.get("verdict") == "UNVERIFIABLE" or not result.get("ok"):
             return EXIT_CANNOT_PROCEED
         return EXIT_CLEAN
 

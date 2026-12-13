@@ -37,6 +37,10 @@ faultline run --junit .faultline/honesty.xml --portrait .faultline/portrait
 | `http-toxic` | Loopback HTTP status-inject |
 | `mcp-doctor` | MCP config collisions / missing cmds |
 | `ci github` | Write honesty workflow (exit 3) |
+| `baseline` / `run --baseline-holes` | Known-holes gate (unexpected + stale) |
+| `wire-ledger` | MCP wire eras — one wire ≠ the other |
+| `tasks-admit` | Tasks idempotency / cancel≠stop holes |
+| `run --safe-write` | Refuse suite write if secrets leak |
 | `fixture-demo` | Lost-write ground truth (ChaosMCP spirit) |
 | `plan validate` | Declarative tool×occurrence faults |
 | `mcp-wrap` | One-line MCP config through proxy |
