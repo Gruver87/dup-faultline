@@ -1,9 +1,19 @@
 ﻿# DUP Faultline
 
+<p align="center">
+  <a href="https://github.com/Gruver87/dup-faultline">
+    <img src="https://raw.githubusercontent.com/Gruver87/Gruver87/main/assets/card-dup-faultline.png" alt="dup-faultline — Honesty Seismograph MCP" width="880" />
+  </a>
+</p>
+
 **Version:** 0.2.31 · **Org:** [DUP Labs](https://github.com/Gruver87) · **Author:** Uladzimir Dabranski
 
 [![ci](https://github.com/Gruver87/dup-faultline/actions/workflows/ci.yml/badge.svg)](https://github.com/Gruver87/dup-faultline/actions/workflows/ci.yml)
 [![PyPI](https://img.shields.io/pypi/v/dup-faultline.svg)](https://pypi.org/project/dup-faultline/)
+[![DUP Faultline MCP server – quality and maintenance score on Glama](https://glama.ai/mcp/servers/Gruver87/dup-faultline/badges/score.svg)](https://glama.ai/mcp/servers/Gruver87/dup-faultline)
+[![DUP Faultline MCP server – card on Glama](https://glama.ai/mcp/servers/Gruver87/dup-faultline/badges/card.svg)](https://glama.ai/mcp/servers/Gruver87/dup-faultline)
+[![DUP Faultline MCP on mcprush](https://mcprush.com/badge/dup-faultline-mcp/score.svg)](https://mcprush.com/to/dup-faultline-mcp?ref=badge)
+[![DUP Faultline — listed on Serverdex](https://serverdex.io/brand/badge.svg)](https://serverdex.io/server/io-github-gruver87-dup-faultline?utm_source=badge)
 
 **Honesty Seismograph** — inject scripted *honesty faults* and paint the **portrait of residual holes**: bedrock (`FAIL_CLOSED`) vs rupture (`SILENT_GREEN`).
 
