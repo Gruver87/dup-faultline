@@ -120,14 +120,16 @@ Tools (stdio): `faultline_doctor`, `faultline_list_faults`, `faultline_run_suite
 
 Listing: https://glama.ai/mcp/servers/Gruver87/dup-faultline · claim file `glama.json` · full recipe [`GLAMA.md`](GLAMA.md).
 
-Docker build steps (Admin → Dockerfile; Glama wraps CMD with `mcp-proxy --`):
+Docker build steps (Admin → Dockerfile; Glama wraps CMD with `mcp-proxy --`).  
+Install `python3-venv` first — bare venv fails on Glama’s Debian image (`ensurepip` missing):
 
 ```json
 [
+  "apt-get update && apt-get install -y --no-install-recommends python3-venv python3-pip",
   "python3 -m venv /opt/faultline",
   "/opt/faultline/bin/pip install --no-cache-dir ."
 ]
 ```
 
-CMD arguments: `["/opt/faultline/bin/dup-faultline-mcp"]`  
+CMD arguments: `["/opt/faultline/bin/dup-faultline-mcp"]` (без `mcp-proxy` в массиве).  
 Effective: `mcp-proxy -- /opt/faultline/bin/dup-faultline-mcp`. Glama grade ≠ PASS / soak.

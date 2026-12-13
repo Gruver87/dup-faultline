@@ -8,6 +8,7 @@ from pathlib import Path
 from typing import Any, Dict, Optional
 
 from faultline import __version__
+from faultline.mcp_tdqs import enrich_tools
 from faultline.pack import export_matrix_md, seal_suite, verify_pack
 from faultline.runner import (
     known_faults,
@@ -17,7 +18,8 @@ from faultline.runner import (
 )
 from faultline.vocab import READY_ALWAYS_FALSE
 
-TOOLS = [
+# Raw stubs; tools/list serves TDQS-enriched definitions (never PASS).
+_TOOLS_RAW = [
     {
         "name": "faultline_doctor",
         "description": (
@@ -177,6 +179,8 @@ TOOLS = [
         },
     },
 ]
+
+TOOLS = enrich_tools(_TOOLS_RAW)
 
 
 def _tool_result(obj: Any) -> Dict[str, Any]:

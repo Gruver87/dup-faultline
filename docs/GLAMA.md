@@ -25,24 +25,29 @@ Do **not** invent extra keys in `glama.json` — Glama’s schema accepts only `
 
 ## Dockerfile admin (Python venv)
 
-Glama clones into `/app` and wraps CMD with `mcp-proxy --`. Configure **Admin → Dockerfile**:
+Glama clones into `/app` and wraps CMD with `mcp-proxy --`. Configure **Admin → Dockerfile**.
+
+Glama’s Debian base often ships `python3` **without** `ensurepip` / `python3-venv` — a bare `python3 -m venv` fails. Install the venv package first.
 
 **Build steps** (JSON array of shell commands):
 
 ```json
 [
+  "apt-get update && apt-get install -y --no-install-recommends python3-venv python3-pip",
   "python3 -m venv /opt/faultline",
   "/opt/faultline/bin/pip install --no-cache-dir ."
 ]
 ```
 
-**CMD arguments** (Glama wraps with `mcp-proxy`):
+**CMD arguments** (Glama wraps with `mcp-proxy` — do **not** put `mcp-proxy` in this array):
 
 ```json
 ["/opt/faultline/bin/dup-faultline-mcp"]
 ```
 
 Effective process: `mcp-proxy -- /opt/faultline/bin/dup-faultline-mcp` (stdio MCP).
+
+Pinned commit SHA: leave **empty** after Sync (or pin a known good SHA).
 
 **Environment variables schema** (no secrets required):
 
@@ -59,7 +64,7 @@ Effective process: `mcp-proxy -- /opt/faultline/bin/dup-faultline-mcp` (stdio MC
 ## Release ritual
 
 1. Sync Server → Deploy (build test must start stdio + answer `initialize` / `tools/list`).
-2. Make Release → version = package version on disk (`0.2.30` today) → publish.
+2. Make Release → version = package version on disk (`0.2.31` today) → publish.
 3. Security scan / quality grade are Glama’s — still **not** a DUP soak claim.
 
 ## Local MCP (same binary Glama runs)

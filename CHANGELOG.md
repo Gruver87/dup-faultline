@@ -1,13 +1,14 @@
 ﻿# Changelog — DUP Faultline
 
-## Unreleased
+## 0.2.31
 
-- **Docs honesty pass** (exit contract + Glama + MCP surface)
-  - README Quick start: SILENT_GREEN exit **`3`** (was wrongly `1`); full 0/1/2/3 bullets align with Exit codes table + `faultline.exits`
-  - PyPI badge in README header (Glama listing may lag until claim/sync — no broken badge)
-  - MCP tools list complete (`portrait` / `catalog` / `audit` / `mcp_proxy_demo` / `correlate`)
-  - `docs/GLAMA.md` — claim + venv Docker release recipe; START_HERE MCP/`uvx` aligned with `server.json` / `init`
-  - Deliberation: `docs/deliberation/docs_pass_0.2.30.md`
+- **MCP TDQS enrich** (`faultline.mcp_tdqs`) — Presenter-grade tool prose
+  (Call first / Next / Not X + return hints), annotations, param descriptions,
+  sibling routing for Glama Tool Definition Quality Score
+- **Glama Docker recipe** — install `python3-venv`/`python3-pip` before venv
+  (bare `python3 -m venv` fails on Glama Debian without ensurepip)
+- Docs honesty carry-forward: Quick start exit `3`, PyPI badge, full MCP tools list,
+  `docs/GLAMA.md` / START_HERE alignment
 - Soak / PASS: **not** claimed
 
 ## 0.2.30
