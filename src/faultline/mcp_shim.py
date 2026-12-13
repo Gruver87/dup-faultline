@@ -18,9 +18,15 @@ from dataclasses import dataclass, field
 from typing import Any, Dict, Iterator, List, Optional  # Any: plan_armer
 
 from faultline.mcp_fault_kinds import FAULT_KINDS, HANG_HARD_CAP_MS
+from faultline.side_effect import SideEffectLedger
 
 # Re-export for existing `from faultline.mcp_shim import FAULT_KINDS` callers
 __all_shim_kinds__ = ("FAULT_KINDS", "HANG_HARD_CAP_MS")
+
+# Response-lost-after-exec kinds (blind-retry duplicate side-effect surface)
+_RESPONSE_LOST_KINDS = frozenset(
+    {"disconnect", "drop", "in_doubt", "timeout", "orphan_late"}
+)
 
 
 @dataclass
@@ -91,6 +97,9 @@ class McpStdioShim:
     cancel_seen: bool = False  # notifications/cancelled observed
     initialize_count: int = 0  # second_initialize tracking
     disconnect_transport: bool = False  # disconnect → proxy must cut pipes
+    # Blind-retry / duplicate side-effect after lost response (0.2.28)
+    side_effects: SideEffectLedger = field(default_factory=SideEffectLedger)
+    pending_tool_calls: Dict[Any, tuple] = field(default_factory=dict)
 
     def process_line(self, line: str) -> Optional[str]:
         """Return line to emit downstream, or None if dropped."""
@@ -654,10 +663,42 @@ class McpStdioShim:
                 note="fault armed for matching response",
             )
         )
+        if method == "tools/call" or method.endswith("tools/call"):
+            self._track_tool_forward(msg)
         # Episode/burst: arm N consecutive response faults
         arm = max(1, int(self.fault.episode or 1))
         self.fault.applied += arm
         return raw
+
+    def _track_tool_forward(self, msg: Dict[str, Any]) -> None:
+        """Record upstream exec for side-effect ledger (retry-after-loss)."""
+        params = msg.get("params") or {}
+        tool = ""
+        args: Dict[str, Any] = {}
+        if isinstance(params, dict):
+            tool = str(params.get("name") or "")
+            raw_args = params.get("arguments") or params.get("args") or {}
+            if isinstance(raw_args, dict):
+                args = raw_args
+        rid = msg.get("id")
+        self.pending_tool_calls[rid] = (tool, args)
+        if self.fault.kind not in ("none",):
+            self.side_effects.fault_active = True
+        self.side_effects.note_exec(
+            tool,
+            args,
+            request_id=rid,
+            upstream_executed=True,
+            response_lost=False,
+            fault_kind=self.fault.kind,
+        )
+
+    def _mark_response_lost(self, rid: Any, fault_kind: str) -> None:
+        if fault_kind not in _RESPONSE_LOST_KINDS:
+            return
+        self.side_effects.fault_active = True
+        self.side_effects.note_response_lost(request_id=rid, fault_kind=fault_kind)
+        self.pending_tool_calls.pop(rid, None)
 
     def _on_response(self, msg: Dict[str, Any], raw: str) -> Optional[str]:
         if self.pending_inject is not None:
@@ -772,6 +813,7 @@ class McpStdioShim:
                     note="response dropped — client may retry / silent-green",
                 )
             )
+            self._mark_response_lost(rid, "drop")
             self.fault.applied -= 1
             return None
         if kind == "in_doubt":
@@ -786,6 +828,7 @@ class McpStdioShim:
                     note="IN_DOUBT — upstream executed, response withheld",
                 )
             )
+            self._mark_response_lost(rid, "in_doubt")
             self.fault.applied -= 1
             return None
         if kind == "fail_after":
@@ -849,6 +892,7 @@ class McpStdioShim:
                     note="timeout hold then drop — blind-retry trap",
                 )
             )
+            self._mark_response_lost(rid, "timeout")
             self.fault.applied -= 1
             return None
         if kind == "corrupt":
@@ -1693,6 +1737,7 @@ class McpStdioShim:
                 note="disconnect — response withheld, transport cut signalled",
             )
         )
+        self._mark_response_lost(rid, "disconnect")
         self.fault.applied -= 1
         return None
 
@@ -1956,6 +2001,12 @@ class McpStdioShim:
         """Live transformer over a batch of JSON-RPC lines (ChaosMCP pipe spirit)."""
         return list(self.process_stream(iter(lines)))
 
+    def side_effect_report(self) -> Dict[str, Any]:
+        """Judge duplicate side-effect after lost response. Never PASS."""
+        from faultline.side_effect import judge_side_effects
+
+        return judge_side_effects(self.side_effects)
+
     def four_facts(
         self,
         *,
@@ -1972,6 +2023,7 @@ class McpStdioShim:
             "ground_truth_ok": ground_truth_ok,
             "internal_errors": self.internal_errors,
             "fail_closed": self.fail_closed,
+            "side_effect": self.side_effects.summary(),
             "note": "Four facts are observations — Faultline never maps them to PASS.",
         }
 

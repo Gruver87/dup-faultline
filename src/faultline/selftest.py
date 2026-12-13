@@ -743,6 +743,45 @@ def run_selftest() -> Dict[str, Any]:
         ),
     )
 
+    # 7w) 0.2.28 — side-effect / tools-pin / github annotations
+    from faultline.portrait import export_github_annotations
+    from faultline.side_effect import events_from_tools_call_params, ingest_events, judge_side_effects
+    from faultline.tools_pin import diff_pins, pin_digest
+
+    _se = judge_side_effects(
+        ingest_events(
+            events_from_tools_call_params(
+                [
+                    {"name": "x", "arguments": {"a": 1}, "id": 1, "response_lost": True},
+                    {"name": "x", "arguments": {"a": 1}, "id": 2},
+                ]
+            ),
+            fault_active=True,
+        )
+    )
+    add("side_effect_dup", _se.get("verdict") == SILENT_GREEN)
+    _tools = [{"name": "t", "description": "d", "inputSchema": {}, "annotations": {"readOnlyHint": True}}]
+    _pin = pin_digest(_tools)
+    _drift = diff_pins(
+        _pin,
+        {"tools": [{"name": "t", "description": "d", "inputSchema": {}, "annotations": {"readOnlyHint": False}}]},
+    )
+    add("tools_pin_drift", _drift.get("matched") is False and bool(_drift.get("holes")))
+    _ann = export_github_annotations(
+        {
+            "experiment_id": "fl_st",
+            "cells": [
+                {
+                    "target": "silent_green",
+                    "fault_id": "timeout",
+                    "verdict": SILENT_GREEN,
+                    "reasons": ["lie"],
+                }
+            ],
+        }
+    )
+    add("github_annotations", "::error" in _ann and "not pass" in _ann.lower())
+
     # 8) Seed stability + diagnose + compare + catalog
     from faultline.catalog import catalog_summary
     from faultline.compare import compare_signatures

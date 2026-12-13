@@ -1,5 +1,16 @@
 ﻿# Changelog — DUP Faultline
 
+## 0.2.28
+
+- **Duplicate side-effect counter** — after disconnect/drop/in_doubt/timeout lost
+  response, retry of the same tools/call key → `DUPLICATE_SIDE_EFFECT` / `SILENT_GREEN`
+  - `faultline side-effect --calls …` + live ledger on `mcp_shim`
+- **tools/list pin + diff** — full definition hash (schema + annotations), not description-only
+  - `faultline tools-pin write|check` — hole ledger, never PASS / never «server safe»
+- **GitHub Actions annotations** — `faultline run --github-annotations`
+  - `::error` = SILENT_GREEN, banner **not PASS**
+- Soak / PASS: **not** claimed
+
 ## 0.2.27
 
 - **Remediation cards** — plain-language “what to check next” after ruptures

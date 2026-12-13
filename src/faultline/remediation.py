@@ -72,6 +72,18 @@ def remediation_for_cell(cell: Dict[str, Any], *, lang: str = "en") -> Dict[str,
                 else "After fault cleared, recover (settle) painted ready/banned — fix post-fault cleanup."
             )
             where.append("probes.settle / experiment_record.recover")
+        if any(
+            "duplicate" in r.lower() or "side.effect" in r.lower() or "DUPLICATE_SIDE_EFFECT" in r
+            for r in reasons
+        ):
+            checks.append(
+                "После disconnect/drop: не ретрай non-idempotent tools/call вслепую — "
+                "сверь side_effect.executions и идемпотентный ключ."
+                if ru
+                else "After disconnect/drop: do not blind-retry non-idempotent tools/call — "
+                "check side_effect.executions and an idempotency key."
+            )
+            where.append("side_effect / faultline side-effect")
         if not checks:
             checks.append(
                 "Сравни DECLARED vs OBSERVED: цель не отказала под fault — чини отказ/holes, не CI-зелень."

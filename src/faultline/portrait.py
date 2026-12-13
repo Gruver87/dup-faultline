@@ -176,6 +176,59 @@ def export_junit(suite: Dict[str, Any]) -> str:
     return "\n".join(lines) + "\n"
 
 
+def _gh_escape(text: str) -> str:
+    """Escape GitHub workflow command payload (%, \\r, \\n, :)."""
+    return (
+        (text or "")
+        .replace("%", "%25")
+        .replace("\r", "%0D")
+        .replace("\n", "%0A")
+        .replace(":", "%3A")
+    )
+
+
+def export_github_annotations(suite: Dict[str, Any]) -> str:
+    """GitHub Actions workflow commands for PR annotations.
+
+    SILENT_GREEN → ::error, UNVERIFIABLE/UNTESTED → ::warning.
+    Banner states this is not PASS. Exit code is still caller's job.
+    """
+    cells = suite.get("cells") or []
+    silent = [c for c in cells if c.get("verdict") == "SILENT_GREEN"]
+    fog = [
+        c
+        for c in cells
+        if c.get("verdict") in ("UNVERIFIABLE", "UNTESTED", "INJECT_FAILED")
+    ]
+    exp = str(suite.get("experiment_id") or "faultline")
+    lines: List[str] = [
+        (
+            f"::notice title=Faultline honesty seismograph::"
+            f"experiment={_gh_escape(exp)} silent_green={len(silent)} "
+            f"fog={len(fog)} — not PASS, not soak, ready=false"
+        ),
+    ]
+    for c in silent:
+        name = f"{c.get('target')}×{c.get('fault_id')}"
+        reasons = "; ".join(c.get("reasons") or ["silent green"])
+        lines.append(
+            f"::error title=SILENT_GREEN {_gh_escape(name)}::"
+            f"{_gh_escape(reasons)}"
+        )
+    for c in fog:
+        name = f"{c.get('target')}×{c.get('fault_id')}"
+        verdict = str(c.get("verdict") or "UNVERIFIABLE")
+        reasons = "; ".join(c.get("reasons") or [verdict])
+        lines.append(
+            f"::warning title={_gh_escape(verdict)} {_gh_escape(name)}::"
+            f"{_gh_escape(reasons)}"
+        )
+    lines.append(
+        "# Faultline GitHub annotations: error=SILENT_GREEN. Not PASS. ready=false."
+    )
+    return "\n".join(lines) + "\n"
+
+
 def export_portrait_html(suite: Dict[str, Any], *, lang: str = "en") -> str:
     """Self-contained HTML portrait — offline, no CDN, anti-green-as-truth."""
     sig = build_signature(suite)

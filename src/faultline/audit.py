@@ -424,6 +424,21 @@ EVIDENCE: Dict[str, Dict[str, Any]] = {
         "faults": [],
         "commands": ["faultline monitor --suite …", "faultline monitor --record …"],
     },
+    "duplicate_side_effect": {
+        "modules": ["faultline.side_effect", "faultline.mcp_shim"],
+        "faults": [],
+        "commands": ["faultline side-effect --calls …", "faultline mcp-proxy-demo --fault disconnect"],
+    },
+    "tools_pin_drift": {
+        "modules": ["faultline.tools_pin"],
+        "faults": [],
+        "commands": ["faultline tools-pin write", "faultline tools-pin check"],
+    },
+    "github_annotations": {
+        "modules": ["faultline.portrait"],
+        "faults": [],
+        "commands": ["faultline run --github-annotations …"],
+    },
     "remediation_cards": {
         "modules": ["faultline.remediation", "faultline.diagnose"],
         "faults": [],

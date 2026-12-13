@@ -108,6 +108,12 @@ def main(argv: Optional[List[str]] = None) -> int:
         default=None,
         help="Write SARIF 2.1 (SILENT_GREEN findings only)",
     )
+    p_run.add_argument(
+        "--github-annotations",
+        type=Path,
+        default=None,
+        help="Write GitHub Actions annotations (error=SILENT_GREEN; not PASS)",
+    )
 
     p_explain = sub.add_parser("explain", help="Plain-language suite / verdict explanation")
     p_explain.add_argument("--suite-json", type=Path, required=True)
@@ -426,6 +432,38 @@ def main(argv: Optional[List[str]] = None) -> int:
         action="store_true",
         help="Mark fault window inactive → UNVERIFIABLE",
     )
+
+    p_se = sub.add_parser(
+        "side-effect",
+        help="Duplicate side-effect after lost response (disconnect/drop/in_doubt)",
+    )
+    p_se.add_argument(
+        "--calls",
+        type=Path,
+        required=True,
+        help="JSON list of {name,arguments,response_lost?} or observation rows",
+    )
+    p_se.add_argument(
+        "--no-fault-window",
+        action="store_true",
+        help="Mark fault window inactive → UNVERIFIABLE",
+    )
+
+    p_tpin = sub.add_parser(
+        "tools-pin",
+        help="Pin / diff full tools/list definitions (rug-pull hole ledger)",
+    )
+    p_tpin_sub = p_tpin.add_subparsers(dest="tools_pin_cmd", required=True)
+    p_tpin_w = p_tpin_sub.add_parser("write", help="Write pin JSON from tools/list source")
+    p_tpin_w.add_argument("source", type=Path)
+    p_tpin_w.add_argument(
+        "--out",
+        type=Path,
+        default=Path(".faultline/tools.pin.json"),
+    )
+    p_tpin_c = p_tpin_sub.add_parser("check", help="Diff pin vs current tools/list")
+    p_tpin_c.add_argument("--pin", type=Path, required=True)
+    p_tpin_c.add_argument("--current", type=Path, required=True)
 
     p_http = sub.add_parser(
         "http-toxic",
@@ -777,6 +815,18 @@ def main(argv: Optional[List[str]] = None) -> int:
             args.junit.parent.mkdir(parents=True, exist_ok=True)
             args.junit.write_text(export_junit(suite), encoding="utf-8")
             suite["junit"] = str(args.junit)
+        if getattr(args, "github_annotations", None):
+            from faultline.portrait import export_github_annotations
+
+            args.github_annotations.parent.mkdir(parents=True, exist_ok=True)
+            text = export_github_annotations(suite)
+            args.github_annotations.write_text(text, encoding="utf-8")
+            suite["github_annotations"] = str(args.github_annotations)
+            # Also emit to stdout when GITHUB_ACTIONS is set — PR sees annotations
+            import os
+
+            if os.environ.get("GITHUB_ACTIONS") == "true":
+                sys.stdout.write(text)
         if getattr(args, "sarif", None):
             from faultline.sarif import export_sarif
 
@@ -1207,6 +1257,55 @@ def main(argv: Optional[List[str]] = None) -> int:
         if result.get("verdict") == "SILENT_GREEN":
             return EXIT_RUPTURE
         if result.get("verdict") == "UNVERIFIABLE":
+            return EXIT_CANNOT_PROCEED
+        return EXIT_CLEAN
+
+    if args.cmd == "side-effect":
+        from faultline.side_effect import (
+            events_from_tools_call_params as se_events,
+            ingest_events,
+            judge_side_effects,
+        )
+
+        raw = json.loads(args.calls.read_text(encoding="utf-8"))
+        if isinstance(raw, dict) and "calls" in raw:
+            rows = se_events(raw["calls"])
+        elif isinstance(raw, list):
+            if raw and (
+                "method" in (raw[0] or {})
+                or "response_lost" in (raw[0] or {})
+                or "upstream_executed" in (raw[0] or {})
+            ):
+                rows = raw
+            else:
+                rows = se_events(raw)
+        else:
+            _print({"ok": False, "error": "calls JSON must be list or {calls:[]}"})
+            return EXIT_USAGE
+        led = ingest_events(rows, fault_active=not bool(args.no_fault_window))
+        result = judge_side_effects(led)
+        _print(result)
+        if result.get("verdict") == "SILENT_GREEN":
+            return EXIT_RUPTURE
+        if result.get("verdict") == "UNVERIFIABLE":
+            return EXIT_CANNOT_PROCEED
+        return EXIT_CLEAN
+
+    if args.cmd == "tools-pin":
+        from faultline.tools_pin import diff_pins, write_pin
+
+        if args.tools_pin_cmd == "write":
+            result = write_pin(args.source, args.out)
+            _print(result)
+            if result.get("verdict") == "UNVERIFIABLE" or not result.get("ok"):
+                return EXIT_CANNOT_PROCEED
+            return EXIT_CLEAN
+        result = diff_pins(args.pin, args.current)
+        _print(result)
+        if result.get("verdict") == "UNVERIFIABLE" or not result.get("ok"):
+            return EXIT_CANNOT_PROCEED
+        # Drift ≠ SILENT_GREEN theatre; exit 1 so CI re-approves. Never PASS.
+        if result.get("matched") is False:
             return EXIT_CANNOT_PROCEED
         return EXIT_CLEAN
 
