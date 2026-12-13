@@ -294,6 +294,15 @@ def run_selftest() -> Dict[str, Any]:
         )
         add("max_tool_calls_rupture", mtc.get("verdict") == SILENT_GREEN)
 
+    # 7j) redact + SSE http-mcp
+    from faultline.http_mcp import run_http_mcp_demo
+    from faultline.redact import redact_dict
+
+    safe = redact_dict({"api_key": "x", "method": "tools/call"})
+    add("redact_api_key", safe.get("api_key") == "***REDACTED***")
+    sse = run_http_mcp_demo(fault_kind="drop", sse=True)
+    add("http_mcp_sse_drop", sse.get("verdict") == FAIL_CLOSED, str(sse.get("verdict")))
+
     # 8) Seed stability + diagnose + compare + catalog
     from faultline.catalog import catalog_summary
     from faultline.compare import compare_signatures

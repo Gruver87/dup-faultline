@@ -1,5 +1,13 @@
 ﻿# Changelog — DUP Faultline
 
+## 0.2.15
+
+- Triple-auditor vs mcp-chaos SSE / ChaosMCP redaction / process kill:
+  - **`faultline redact`** + record-report redacted JSONL (key heuristics)
+  - **`http-mcp --sse`** Streamable-HTTP event framing (drop/corrupt/empty/truncate)
+  - Proxy **`_graceful_kill`** — terminate then kill
+- Soak / PASS: **not** claimed
+
 ## 0.2.14
 
 - Triple-auditor vs ChaosMCP MVP fault set:

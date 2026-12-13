@@ -43,6 +43,8 @@ faultline run --junit .faultline/honesty.xml --portrait .faultline/portrait
 | `http-mcp` | Loopback HTTP JSON-RPC MCP proxy |
 | `assert-fixture` | Ground-truth fixture assertions |
 | `record-report` | mcp-proxy JSONL → anti-PASS HTML |
+| `redact` | Strip secrets from JSONL records |
+| `http-mcp --sse` | Streamable-HTTP SSE event faults |
 | `network-toxic --mode packet_loss` | Every-N drop (Toxiproxy spirit) |
 | `init` / `demo` | Scaffold / one-shot artifacts |
 

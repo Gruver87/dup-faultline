@@ -102,19 +102,30 @@ def write_record_report(
     *,
     lang: str = "en",
 ) -> Dict[str, Any]:
-    rows = load_jsonl(record_path)
+    from faultline.redact import redact_rows
+
+    raw_rows = load_jsonl(record_path)
+    rows = redact_rows(raw_rows)
     summary = summarize_record(rows)
     out_dir = Path(out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
     html_path = out_dir / "record.html"
     sum_path = out_dir / "summary.json"
+    redacted_path = out_dir / "record.redacted.jsonl"
     html_path.write_text(export_record_html(rows, lang=lang), encoding="utf-8")
     sum_path.write_text(json.dumps(summary, indent=2) + "\n", encoding="utf-8")
+    with redacted_path.open("w", encoding="utf-8") as fh:
+        for row in rows:
+            fh.write(json.dumps(row, ensure_ascii=False) + "\n")
     return {
         "ok": True,
         "ready": READY_ALWAYS_FALSE,
         "events": len(rows),
-        "paths": {"html": str(html_path), "summary": str(sum_path)},
+        "paths": {
+            "html": str(html_path),
+            "summary": str(sum_path),
+            "redacted_jsonl": str(redacted_path),
+        },
         "summary": summary,
-        "note": "Record report written — not PASS.",
+        "note": "Record report written — redacted. Not PASS.",
     }

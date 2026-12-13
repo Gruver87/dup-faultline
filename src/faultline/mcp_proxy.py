@@ -23,6 +23,27 @@ from faultline.vocab import FAIL_CLOSED, READY_ALWAYS_FALSE, SILENT_GREEN, UNVER
 AnyStream = Union[TextIO, BinaryIO]
 
 
+def _graceful_kill(proc: subprocess.Popen[Any], *, grace_sec: float = 0.4) -> int:
+    """SIGTERM (or terminate) then SIGKILL — ChaosMCP roadmap honesty."""
+    if proc.poll() is not None:
+        return int(proc.returncode or 0)
+    try:
+        proc.terminate()
+    except OSError:
+        pass
+    try:
+        return int(proc.wait(timeout=grace_sec))
+    except subprocess.TimeoutExpired:
+        try:
+            proc.kill()
+        except OSError:
+            pass
+        try:
+            return int(proc.wait(timeout=2))
+        except subprocess.TimeoutExpired:
+            return -9
+
+
 def _emit(stream: AnyStream, body: str, *, framed: bool, binary: bool) -> None:
     from faultline.mcp_framed import write_framed_bytes, write_framed_message
 
@@ -222,27 +243,18 @@ def run_mcp_proxy(
             if rc is not None:
                 break
             if timeout_sec is not None and (time.monotonic() - started) > timeout_sec:
-                proc.kill()
-                rc = proc.wait(timeout=2)
+                rc = _graceful_kill(proc)
                 shim.internal_errors += 1
                 break
             if getattr(shim, "kill_upstream", False) and proc.poll() is None:
-                try:
-                    proc.kill()
-                except OSError:
-                    pass
-                try:
-                    rc = proc.wait(timeout=2)
-                except subprocess.TimeoutExpired:
-                    rc = -9
+                rc = _graceful_kill(proc)
                 break
             if not t_in.is_alive() and not t_out.is_alive():
                 # Client closed both directions; wait for upstream.
                 try:
                     rc = proc.wait(timeout=1.0)
                 except subprocess.TimeoutExpired:
-                    proc.kill()
-                    rc = proc.wait(timeout=2)
+                    rc = _graceful_kill(proc)
                 break
             time.sleep(0.02)
     finally:
@@ -250,11 +262,7 @@ def run_mcp_proxy(
         t_in.join(timeout=1.0)
         t_out.join(timeout=1.0)
         if proc.poll() is None:
-            try:
-                proc.kill()
-            except OSError:
-                pass
-            rc = proc.wait(timeout=2)
+            rc = _graceful_kill(proc)
 
     stderr_tail = ""
     if proc.stderr is not None:
@@ -372,11 +380,14 @@ def run_mcp_proxy(
         dup_judge = None
 
     if record_path is not None:
+        from faultline.redact import redact_dict
+
         record_path = Path(record_path)
         record_path.parent.mkdir(parents=True, exist_ok=True)
         with record_path.open("a", encoding="utf-8") as fh:
             for row in obs:
-                fh.write(json.dumps({"experiment_id": exp, **row}, ensure_ascii=False) + "\n")
+                safe = redact_dict({"experiment_id": exp, **row})
+                fh.write(json.dumps(safe, ensure_ascii=False) + "\n")
 
     ledger: Dict[str, Any] = {
         "schema": "faultline.mcp_proxy.v1",

@@ -400,6 +400,18 @@ def main(argv: Optional[List[str]] = None) -> int:
         ],
     )
     p_hmcp.add_argument("--delay-ms", type=int, default=0)
+    p_hmcp.add_argument(
+        "--sse",
+        action="store_true",
+        help="Streamable-HTTP SSE response framing (event-level faults)",
+    )
+
+    p_redact = sub.add_parser(
+        "redact",
+        help="Redact secrets from JSONL record (key heuristics; never PASS)",
+    )
+    p_redact.add_argument("record", type=Path)
+    p_redact.add_argument("--out", type=Path, required=True)
 
     p_fass = sub.add_parser(
         "assert-fixture",
@@ -897,7 +909,9 @@ def main(argv: Optional[List[str]] = None) -> int:
         from faultline.http_mcp import run_http_mcp_demo
 
         result = run_http_mcp_demo(
-            fault_kind=args.fault, delay_ms=int(args.delay_ms)
+            fault_kind=args.fault,
+            delay_ms=int(args.delay_ms),
+            sse=bool(getattr(args, "sse", False)),
         )
         _print(result)
         if result.get("verdict") == "SILENT_GREEN":
@@ -905,6 +919,13 @@ def main(argv: Optional[List[str]] = None) -> int:
         if result.get("verdict") == "UNVERIFIABLE":
             return EXIT_CANNOT_PROCEED
         return EXIT_CLEAN
+
+    if args.cmd == "redact":
+        from faultline.redact import redact_jsonl_file
+
+        result = redact_jsonl_file(args.record, args.out)
+        _print(result)
+        return EXIT_CLEAN if result.get("ok") else EXIT_CANNOT_PROCEED
 
     if args.cmd == "assert-fixture":
         from faultline.fixture_assert import assert_fixture

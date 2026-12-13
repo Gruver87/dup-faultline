@@ -131,6 +131,21 @@ EVIDENCE: Dict[str, Dict[str, Any]] = {
         "faults": [],
         "commands": ["faultline assert-fixture"],
     },
+    "record_redaction": {
+        "modules": ["faultline.redact", "faultline.record_report"],
+        "faults": [],
+        "commands": ["faultline redact", "faultline record-report"],
+    },
+    "sse_event_fault": {
+        "modules": ["faultline.http_mcp"],
+        "faults": [],
+        "commands": ["faultline http-mcp --sse"],
+    },
+    "graceful_process_exit": {
+        "modules": ["faultline.mcp_proxy"],
+        "faults": [],
+        "commands": ["faultline mcp-proxy-demo --fault process_exit"],
+    },
     "stale_claim": {
         "modules": ["faultline.faults", "faultline.targets"],
         "faults": ["stale_claim"],
