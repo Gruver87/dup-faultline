@@ -137,6 +137,14 @@ def _pump_upstream_to_client(
             out = shim.process_line(line)
             if out is None:
                 continue
+            if out.startswith("__FAULTLINE_AFTER_NOTIFY__"):
+                rest = out[len("__FAULTLINE_AFTER_NOTIFY__") :]
+                notif, _, body = rest.partition("\n")
+                if notif:
+                    _emit(client_out, notif, framed=framed, binary=False)
+                if body:
+                    _emit(client_out, body, framed=framed, binary=False)
+                continue
             if out.startswith("__FAULTLINE_DUP__"):
                 body = out[len("__FAULTLINE_DUP__") :]
                 _emit(client_out, body, framed=framed, binary=False)
@@ -319,6 +327,11 @@ def run_mcp_proxy(
             "init_poison",
             "stale_response",
             "null_result",
+            "not_json",
+            "missing_result",
+            "wrong_type",
+            "orphan_late",
+            "list_changed",
         )
         and o.method == "(response)"
     )
@@ -346,6 +359,13 @@ def run_mcp_proxy(
     )
     if episode_hits > 0:
         faults_applied += episode_hits
+    arg_drift_hits = sum(
+        1
+        for o in shim.observations
+        if o.fault_kind == "arg_drift" and o.method != "(response)"
+    )
+    if arg_drift_hits > 0:
+        faults_applied += arg_drift_hits
     before_drops = sum(
         1
         for o in shim.observations

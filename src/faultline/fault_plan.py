@@ -44,6 +44,12 @@ ALLOWED_INJECT = frozenset(
         "init_poison",
         "stale_response",
         "null_result",
+        "not_json",
+        "missing_result",
+        "wrong_type",
+        "orphan_late",
+        "arg_drift",
+        "list_changed",
     }
 )
 
@@ -67,12 +73,14 @@ class FaultPlan:
     rules: List[FaultRule]
     seed: Optional[str] = None
     max_faults: int = 32
+    max_duration_ms: int = 0  # 0 = off; ChaosMCP wall-clock budget
 
     def as_dict(self) -> Dict[str, Any]:
         return {
             "schema": "faultline.plan.v1",
             "seed": self.seed,
             "max_faults": self.max_faults,
+            "max_duration_ms": self.max_duration_ms,
             "rules": [asdict(r) for r in self.rules],
             "ready": False,
             "note": "Declarative honesty faults — never PASS.",
@@ -110,14 +118,26 @@ class PlanArmer:
     """Tracks occurrences and returns inject kind for the N-th matching tool call."""
 
     def __init__(self, plan: FaultPlan) -> None:
+        import time as _time
+
         self.plan = plan
         self._counts: Dict[str, int] = {}
         self._fired = 0
+        self._started_mono = _time.monotonic()
+        self.expired = False  # max_duration_ms hit
 
     def on_tools_call(self, tool_name: str) -> Optional[FaultRule]:
         """Increment matching rules; return highest-priority occurrence hit."""
+        import time as _time
+
         if self._fired >= self.plan.max_faults:
             return None
+        budget = int(self.plan.max_duration_ms or 0)
+        if budget > 0:
+            elapsed_ms = (_time.monotonic() - self._started_mono) * 1000.0
+            if elapsed_ms > budget:
+                self.expired = True
+                return None
         tool_name = tool_name or ""
         candidates: List[FaultRule] = []
         seed = str(self.plan.seed or "faultline")
@@ -151,8 +171,12 @@ def _parse_plan_mapping(data: Dict[str, Any]) -> FaultPlan:
         raw_rules = spec.get("rules") or spec.get("faults") or raw_rules
         if data.get("seed") is None and spec.get("seed") is not None:
             data = {**data, "seed": spec.get("seed")}
-        if data.get("max_faults") is None and isinstance(spec.get("limits"), dict):
-            data = {**data, "max_faults": spec["limits"].get("max_faults")}
+        if isinstance(spec.get("limits"), dict):
+            limits = spec["limits"]
+            if data.get("max_faults") is None and limits.get("max_faults") is not None:
+                data = {**data, "max_faults": limits.get("max_faults")}
+            if data.get("max_duration_ms") is None and limits.get("max_duration_ms") is not None:
+                data = {**data, "max_duration_ms": limits.get("max_duration_ms")}
     rules: List[FaultRule] = []
     for i, r in enumerate(raw_rules):
         if not isinstance(r, dict):
@@ -178,6 +202,14 @@ def _parse_plan_mapping(data: Dict[str, Any]) -> FaultPlan:
             "registry_inconsistency": "registry_inconsistency",
             "server_episode": "server_episode",
             "correlated_burst": "server_episode",
+            "burst_error": "burst_error",
+            "not_json": "not_json",
+            "missing_result": "missing_result",
+            "wrong_type": "wrong_type",
+            "orphan_late": "orphan_late",
+            "arg_drift": "arg_drift",
+            "list_changed": "list_changed",
+            "malformed": "not_json",
         }
         inj = aliases.get(inj, inj)
         if inj not in ALLOWED_INJECT:
@@ -208,10 +240,14 @@ def _parse_plan_mapping(data: Dict[str, Any]) -> FaultPlan:
                 priority=int(r.get("priority") or 0),
             )
         )
+    max_dur = data.get("max_duration_ms")
+    if max_dur is None and isinstance(data.get("limits"), dict):
+        max_dur = data["limits"].get("max_duration_ms")
     return FaultPlan(
         rules=rules,
         seed=str(data["seed"]) if data.get("seed") is not None else None,
         max_faults=int(data.get("max_faults") or 32),
+        max_duration_ms=int(max_dur or 0),
     )
 
 

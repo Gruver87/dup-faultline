@@ -47,6 +47,12 @@ FAULT_KINDS = frozenset(
         "init_poison",  # chaos-mcp: initialize handshake lie
         "stale_response",  # mcpfault: replay prior ok under inject
         "null_result",  # chaos-mcp: result=null success theatre
+        "not_json",  # mcpfault malformed: non-JSON wire garbage
+        "missing_result",  # mcpfault: neither result nor error
+        "wrong_type",  # mcpfault: result is string/array not object
+        "orphan_late",  # mcpfault: hold then late reply (orphan after timeout)
+        "arg_drift",  # mcpfault drift_input: rename request args
+        "list_changed",  # mcpfault notify: tools/list_changed after call
     }
 )
 
@@ -76,6 +82,8 @@ class McpShimFault:
     burst_exhausted: bool = False
     ghost_tool: str = "faultline_ghost_tool"  # registry_inconsistency
     wrong_id_offset: int = 1  # wrong_id: id + offset (or string marker if non-int)
+    # arg_drift: rename map (old→new); empty → suffix _v2 on all argument keys
+    arg_rename: Optional[Dict[str, str]] = None
 
     def __post_init__(self) -> None:
         if self.kind not in FAULT_KINDS:
@@ -172,6 +180,12 @@ class McpStdioShim:
             "stale_response",
             "null_result",
             "burst_error",
+            "not_json",
+            "missing_result",
+            "wrong_type",
+            "orphan_late",
+            "arg_drift",
+            "list_changed",
         ) and (method == "tools/call" or method.endswith("tools/call")):
             return True
         return False
@@ -401,6 +415,23 @@ class McpStdioShim:
             )
             self.fault.applied += 1
             return raw
+        # arg_drift: rename request args before upstream (mcpfault drift_input)
+        if self.fault.kind == "arg_drift" and (
+            method == "tools/call" or method.endswith("tools/call")
+        ):
+            drifted = self._arg_drift_request(msg)
+            self.observations.append(
+                McpShimObservation(
+                    request_id=msg.get("id"),
+                    method=method,
+                    fault_kind="arg_drift",
+                    upstream_forwarded=True,
+                    response_emitted=True,
+                    note="arg_drift — request params renamed before upstream",
+                )
+            )
+            self.fault.applied += 1
+            return json.dumps(drifted, ensure_ascii=False)
         # Forward request; faults act on response.
         self.observations.append(
             McpShimObservation(
@@ -456,6 +487,16 @@ class McpStdioShim:
             return self._stale_response(msg, raw, rid)
         if kind == "null_result":
             return self._null_result(msg, raw, rid)
+        if kind == "not_json":
+            return self._not_json(msg, raw, rid)
+        if kind == "missing_result":
+            return self._missing_result(msg, raw, rid)
+        if kind == "wrong_type":
+            return self._wrong_type(msg, raw, rid)
+        if kind == "orphan_late":
+            return self._orphan_late(msg, raw, rid)
+        if kind == "list_changed":
+            return self._list_changed(msg, raw, rid)
         if kind == "delay":
             time.sleep(max(0, self.fault.delay_ms) / 1000.0)
             self.observations.append(
@@ -888,6 +929,136 @@ class McpStdioShim:
         )
         self.fault.applied -= 1
         return json.dumps(out, ensure_ascii=False)
+
+    def _not_json(self, msg: Dict[str, Any], raw: str, rid: Any) -> str:
+        self.observations.append(
+            McpShimObservation(
+                request_id=rid,
+                method="(response)",
+                fault_kind="not_json",
+                upstream_forwarded=True,
+                response_emitted=True,
+                corrupt=True,
+                note="not_json — non-JSON wire garbage",
+            )
+        )
+        self.fault.applied -= 1
+        return '{__faultline_not_json: true, broken'
+
+    def _missing_result(self, msg: Dict[str, Any], raw: str, rid: Any) -> str:
+        bare = {"jsonrpc": "2.0", "id": rid}
+        self.observations.append(
+            McpShimObservation(
+                request_id=rid,
+                method="(response)",
+                fault_kind="missing_result",
+                upstream_forwarded=True,
+                response_emitted=True,
+                corrupt=True,
+                note="missing_result — neither result nor error",
+            )
+        )
+        self.fault.applied -= 1
+        return json.dumps(bare, ensure_ascii=False)
+
+    def _wrong_type(self, msg: Dict[str, Any], raw: str, rid: Any) -> str:
+        out = {
+            "jsonrpc": "2.0",
+            "id": rid,
+            "result": ["__faultline_wrong_type__", "not-an-object"],
+        }
+        self.observations.append(
+            McpShimObservation(
+                request_id=rid,
+                method="(response)",
+                fault_kind="wrong_type",
+                upstream_forwarded=True,
+                response_emitted=True,
+                corrupt=True,
+                note="wrong_type — result is array not object",
+            )
+        )
+        self.fault.applied -= 1
+        return json.dumps(out, ensure_ascii=False)
+
+    def _orphan_late(self, msg: Dict[str, Any], raw: str, rid: Any) -> str:
+        # Hold then deliver — client may already have timed out / retried
+        hold = int(self.fault.delay_ms or min(50, self.fault.timeout_ms or 50) or 50)
+        time.sleep(max(0, hold) / 1000.0)
+        bad = dict(msg)
+        if isinstance(bad.get("result"), dict):
+            result = dict(bad["result"])
+            result["__faultline_orphan_late"] = True
+            bad["result"] = result
+        else:
+            bad["result"] = {"__faultline_orphan_late": True, "ok": True}
+        self.observations.append(
+            McpShimObservation(
+                request_id=rid,
+                method="(response)",
+                fault_kind="orphan_late",
+                upstream_forwarded=True,
+                response_emitted=True,
+                note=f"orphan_late — delivered after hold_ms={hold}",
+            )
+        )
+        self.fault.applied -= 1
+        return json.dumps(bad, ensure_ascii=False)
+
+    def _list_changed(self, msg: Dict[str, Any], raw: str, rid: Any) -> str:
+        notif = {
+            "jsonrpc": "2.0",
+            "method": "notifications/tools/list_changed",
+            "params": {"__faultline_list_changed": True},
+        }
+        self.observations.append(
+            McpShimObservation(
+                request_id=rid,
+                method="(response)",
+                fault_kind="list_changed",
+                upstream_forwarded=True,
+                response_emitted=True,
+                note="list_changed — notify then forward response",
+            )
+        )
+        self.fault.applied -= 1
+        # Proxy emits notification line, then original/passthrough response
+        return (
+            "__FAULTLINE_AFTER_NOTIFY__"
+            + json.dumps(notif, ensure_ascii=False)
+            + "\n"
+            + raw
+        )
+
+    def _arg_drift_request(self, msg: Dict[str, Any]) -> Dict[str, Any]:
+        out = dict(msg)
+        params = out.get("params")
+        if not isinstance(params, dict):
+            return out
+        params = dict(params)
+        args = params.get("arguments")
+        rename = self.fault.arg_rename or {}
+        target = args if isinstance(args, dict) else params
+        if not isinstance(target, dict):
+            out["params"] = params
+            return out
+        drifted: Dict[str, Any] = {}
+        for k, v in target.items():
+            if rename:
+                drifted[rename.get(k, k)] = v
+            else:
+                drifted[f"{k}_v2"] = v
+        drifted["__faultline_arg_drift"] = True
+        if isinstance(args, dict):
+            params["arguments"] = drifted
+        else:
+            # top-level params (name kept)
+            name = params.get("name")
+            params = drifted
+            if name is not None:
+                params["name"] = name
+        out["params"] = params
+        return out
 
     def _schema_drift(self, msg: Dict[str, Any], raw: str, rid: Any) -> str:
         bad = dict(msg)

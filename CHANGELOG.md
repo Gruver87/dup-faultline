@@ -1,6 +1,18 @@
 ﻿# Changelog — DUP Faultline
 
+## 0.2.21
+
+- Triple-auditor (Qwen / DeepSeek / principal) vs mcpfault / ChaosMCP / litmus:
+  - MCP shim **`not_json`** / **`missing_result`** / **`wrong_type`** (malformed wire)
+  - MCP shim **`orphan_late`** — hold then late reply (timeout orphan)
+  - MCP shim **`arg_drift`** — rename request args before upstream
+  - MCP shim **`list_changed`** — `notifications/tools/list_changed` then response
+  - Fault plan **`max_duration_ms`** wall-clock expire
+  - **`faultline cpu-hog`** capped CPU pressure (5 s hard cap)
+- Soak / PASS: **not** claimed
+
 ## 0.2.20
+
 
 - Triple-auditor (Qwen / DeepSeek / principal) vs mcp-chaos / mcpfault / chaos-mcp / litmus:
   - MCP shim **`wrong_id`** — response id ≠ request (correlation lie)

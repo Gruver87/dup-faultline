@@ -51,6 +51,10 @@ faultline run --junit .faultline/honesty.xml --portrait .faultline/portrait
 | `corrupt-checkpoint` | Flip bytes in durable checkpoint |
 | `disk-fill` | Capped loopback disk pressure (never PASS) |
 | `memory-hog` | Capped process memory pressure (never PASS) |
+| `cpu-hog` | Capped process CPU pressure (never PASS) |
+| `mcp-proxy-demo --fault not_json` | Non-JSON wire garbage |
+| `mcp-proxy-demo --fault orphan_late` | Late orphan after hold |
+| `mcp-proxy-demo --fault arg_drift` | Request arg rename |
 | `mcp-proxy-demo --fault server_episode` | Correlated multi-tool burst |
 | `mcp-proxy-demo --fault burst_error` | Temporal error burst |
 | `mcp-proxy-demo --fault wrong_id` | Response id mismatch |

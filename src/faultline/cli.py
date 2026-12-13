@@ -197,6 +197,12 @@ def main(argv: Optional[List[str]] = None) -> int:
             "init_poison",
             "stale_response",
             "null_result",
+            "not_json",
+            "missing_result",
+            "wrong_type",
+            "orphan_late",
+            "arg_drift",
+            "list_changed",
         ],
     )
     p_proxy.add_argument("--match", default="tools/call", help="JSON-RPC method match")
@@ -284,6 +290,12 @@ def main(argv: Optional[List[str]] = None) -> int:
             "init_poison",
             "stale_response",
             "null_result",
+            "not_json",
+            "missing_result",
+            "wrong_type",
+            "orphan_late",
+            "arg_drift",
+            "list_changed",
         ],
     )
     p_proxydemo.add_argument(
@@ -508,6 +520,12 @@ def main(argv: Optional[List[str]] = None) -> int:
         help="Capped memory hog (litmus spirit; never PASS)",
     )
     p_mem.add_argument("--nbytes", type=int, default=8 * 1024 * 1024)
+
+    p_cpu = sub.add_parser(
+        "cpu-hog",
+        help="Capped CPU hog (litmus spirit; never PASS)",
+    )
+    p_cpu.add_argument("--duration-ms", type=int, default=50)
 
     p_fass = sub.add_parser(
         "assert-fixture",
@@ -847,13 +865,18 @@ def main(argv: Optional[List[str]] = None) -> int:
                 '{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"b"}}\n'
             )
             match = "tools/call"
+        elif fault == "orphan_late":
+            client_in = io.StringIO(
+                '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{}}\n'
+            )
+            match = "tools/call"
         else:
             client_in = io.StringIO(
                 '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{}}\n'
             )
             match = "tools/call"
         client_out = io.StringIO()
-        delay = 25 if fault == "timeout" else 0
+        delay = 25 if fault in ("timeout", "orphan_late") else 0
         ep = 1
         if fault in ("server_episode", "burst_error"):
             ep = episode
@@ -1116,6 +1139,15 @@ def main(argv: Optional[List[str]] = None) -> int:
         from faultline.memory_hog import memory_hog_capped
 
         result = memory_hog_capped(nbytes=int(args.nbytes))
+        _print(result)
+        if result.get("verdict") == "UNVERIFIABLE":
+            return EXIT_CANNOT_PROCEED
+        return EXIT_CLEAN if result.get("ok") else EXIT_CANNOT_PROCEED
+
+    if args.cmd == "cpu-hog":
+        from faultline.cpu_hog import cpu_hog_capped
+
+        result = cpu_hog_capped(duration_ms=int(args.duration_ms))
         _print(result)
         if result.get("verdict") == "UNVERIFIABLE":
             return EXIT_CANNOT_PROCEED

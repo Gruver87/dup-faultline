@@ -251,6 +251,46 @@ EVIDENCE: Dict[str, Dict[str, Any]] = {
         "faults": [],
         "commands": ["faultline memory-hog"],
     },
+    "not_json": {
+        "modules": ["faultline.mcp_shim"],
+        "faults": [],
+        "commands": ["faultline mcp-proxy-demo --fault not_json"],
+    },
+    "missing_result": {
+        "modules": ["faultline.mcp_shim"],
+        "faults": [],
+        "commands": ["faultline mcp-proxy-demo --fault missing_result"],
+    },
+    "wrong_type": {
+        "modules": ["faultline.mcp_shim"],
+        "faults": [],
+        "commands": ["faultline mcp-proxy-demo --fault wrong_type"],
+    },
+    "orphan_late": {
+        "modules": ["faultline.mcp_shim"],
+        "faults": [],
+        "commands": ["faultline mcp-proxy-demo --fault orphan_late"],
+    },
+    "arg_drift": {
+        "modules": ["faultline.mcp_shim"],
+        "faults": [],
+        "commands": ["faultline mcp-proxy-demo --fault arg_drift"],
+    },
+    "list_changed": {
+        "modules": ["faultline.mcp_shim"],
+        "faults": [],
+        "commands": ["faultline mcp-proxy-demo --fault list_changed"],
+    },
+    "cpu_hog_capped": {
+        "modules": ["faultline.cpu_hog"],
+        "faults": [],
+        "commands": ["faultline cpu-hog"],
+    },
+    "plan_max_duration": {
+        "modules": ["faultline.fault_plan"],
+        "faults": [],
+        "commands": ["faultline plan validate"],
+    },
     "stale_claim": {
         "modules": ["faultline.faults", "faultline.targets"],
         "faults": ["stale_claim"],

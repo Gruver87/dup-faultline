@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import tempfile
+import time
 from pathlib import Path
 from typing import Any, Dict, List
 
@@ -444,6 +445,40 @@ def run_selftest() -> Dict[str, Any]:
     add("plan_regex", armer_re.on_tools_call("x9") is not None)
     mh = memory_hog_capped(nbytes=256 * 1024)
     add("memory_hog_capped", mh.get("verdict") == FAIL_CLOSED)
+
+    # 7p) 0.2.21 — malformed wire + orphan + arg_drift + cpu + duration
+    from faultline.cpu_hog import cpu_hog_capped
+
+    nj = McpStdioShim(fault=McpShimFault(kind="not_json", match_method="tools/call"))
+    nj.process_line('{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{}}')
+    nj_out = nj.process_line('{"jsonrpc":"2.0","id":1,"result":{"ok":true}}')
+    add("mcp_not_json", bool(nj_out and "faultline_not_json" in nj_out))
+    mr = McpStdioShim(
+        fault=McpShimFault(kind="missing_result", match_method="tools/call")
+    )
+    mr.process_line('{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{}}')
+    mr_out = mr.process_line('{"jsonrpc":"2.0","id":1,"result":{"ok":true}}')
+    add(
+        "mcp_missing_result",
+        bool(mr_out and "result" not in json.loads(mr_out)),
+    )
+    ad = McpStdioShim(fault=McpShimFault(kind="arg_drift", match_method="tools/call"))
+    ad_fwd = ad.process_line(
+        '{"jsonrpc":"2.0","id":1,"method":"tools/call",'
+        '"params":{"name":"w","arguments":{"path":"/a"}}}'
+    )
+    add("mcp_arg_drift", bool(ad_fwd and "path_v2" in ad_fwd))
+    ch = cpu_hog_capped(duration_ms=20)
+    add("cpu_hog_capped", ch.get("verdict") == FAIL_CLOSED)
+    armer_dur = PlanArmer(
+        FaultPlan(
+            seed="selftest-021",
+            max_duration_ms=1,
+            rules=[FaultRule(name="z", tool="*", inject="error", occurrence=1)],
+        )
+    )
+    time.sleep(0.02)
+    add("plan_max_duration", armer_dur.on_tools_call("z") is None and armer_dur.expired)
 
     # 8) Seed stability + diagnose + compare + catalog
     from faultline.catalog import catalog_summary
