@@ -98,7 +98,8 @@ P0 closed in 0.2.12: fixture four-facts, MCP timeout, fault plan, mcp-wrap, loop
 P0/P1 closed in 0.2.13: before_upstream/drop_request, truncate, assert-fixture, record-report, packet_loss.  
 P0/P1 closed in 0.2.14: replace, jitter, tool_error, process_exit, max_tool_calls.  
 P1 closed in 0.2.15: record redaction, http-mcp SSE framing, graceful SIGTERM→kill.  
-Still open (P2): full upstream Streamable-HTTP reverse-GET; PyPI OIDC; Jepsen shrink.
+P0/P1 closed in 0.2.16: in_doubt, fail_after, plan shrink, corrupt-checkpoint, YAML plan aliases.  
+Still open (P2): full upstream Streamable-HTTP reverse-GET; PyPI OIDC.
 
 ---
 

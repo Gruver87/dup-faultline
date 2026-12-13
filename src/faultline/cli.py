@@ -185,6 +185,8 @@ def main(argv: Optional[List[str]] = None) -> int:
             "jitter",
             "tool_error",
             "process_exit",
+            "in_doubt",
+            "fail_after",
         ],
     )
     p_proxy.add_argument("--match", default="tools/call", help="JSON-RPC method match")
@@ -249,6 +251,8 @@ def main(argv: Optional[List[str]] = None) -> int:
             "jitter",
             "tool_error",
             "process_exit",
+            "in_doubt",
+            "fail_after",
         ],
     )
 
@@ -412,6 +416,25 @@ def main(argv: Optional[List[str]] = None) -> int:
     )
     p_redact.add_argument("record", type=Path)
     p_redact.add_argument("--out", type=Path, required=True)
+
+    p_shrink = sub.add_parser(
+        "shrink",
+        help="Jepsen-style shrink of fault plan to minimal honesty reproducer",
+    )
+    p_shrink.add_argument("--plan", type=Path, required=True)
+    p_shrink.add_argument("--reproducer", type=Path, default=None)
+    p_shrink.add_argument(
+        "--strategy", choices=["greedy", "bisect"], default="greedy"
+    )
+    p_shrink.add_argument("--max-iter", type=int, default=200)
+
+    p_ckpt = sub.add_parser(
+        "corrupt-checkpoint",
+        help="Flip bytes in a durable checkpoint file (never PASS)",
+    )
+    p_ckpt.add_argument("path", type=Path)
+    p_ckpt.add_argument("--offset", type=int, default=0)
+    p_ckpt.add_argument("--nbytes", type=int, default=1)
 
     p_fass = sub.add_parser(
         "assert-fixture",
@@ -925,6 +948,29 @@ def main(argv: Optional[List[str]] = None) -> int:
 
         result = redact_jsonl_file(args.record, args.out)
         _print(result)
+        return EXIT_CLEAN if result.get("ok") else EXIT_CANNOT_PROCEED
+
+    if args.cmd == "shrink":
+        from faultline.shrink import shrink_plan_file
+
+        result = shrink_plan_file(
+            args.plan,
+            reproducer=args.reproducer,
+            strategy=args.strategy,
+            max_iter=int(args.max_iter),
+        )
+        _print(result)
+        return EXIT_CLEAN if result.get("ok") else EXIT_CANNOT_PROCEED
+
+    if args.cmd == "corrupt-checkpoint":
+        from faultline.checkpoint import corrupt_checkpoint
+
+        result = corrupt_checkpoint(
+            args.path, offset=int(args.offset), nbytes=int(args.nbytes)
+        )
+        _print(result)
+        if result.get("verdict") == "UNVERIFIABLE":
+            return EXIT_CANNOT_PROCEED
         return EXIT_CLEAN if result.get("ok") else EXIT_CANNOT_PROCEED
 
     if args.cmd == "assert-fixture":

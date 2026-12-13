@@ -303,6 +303,24 @@ def run_selftest() -> Dict[str, Any]:
     sse = run_http_mcp_demo(fault_kind="drop", sse=True)
     add("http_mcp_sse_drop", sse.get("verdict") == FAIL_CLOSED, str(sse.get("verdict")))
 
+    # 7k) in_doubt + shrink + checkpoint
+    from faultline.checkpoint import corrupt_checkpoint
+    from faultline.shrink import shrink_plan_file
+
+    idb = McpStdioShim(fault=McpShimFault(kind="in_doubt", match_method="tools/call"))
+    idb.process_line('{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{}}')
+    add(
+        "mcp_in_doubt",
+        idb.process_line('{"jsonrpc":"2.0","id":1,"result":{"ok":true}}') is None,
+    )
+    sh = shrink_plan_file(Path("examples/plan.noisy_for_shrink.toml"))
+    add("plan_shrink", bool(sh.get("ok") and sh.get("shrunk")))
+    with tempfile.TemporaryDirectory(prefix="fl-ckpt-") as td7:
+        ck = Path(td7) / "c.bin"
+        ck.write_bytes(b"12345678")
+        cr = corrupt_checkpoint(ck, offset=1, nbytes=1)
+        add("corrupt_checkpoint", cr.get("verdict") == FAIL_CLOSED)
+
     # 8) Seed stability + diagnose + compare + catalog
     from faultline.catalog import catalog_summary
     from faultline.compare import compare_signatures

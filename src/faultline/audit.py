@@ -146,6 +146,26 @@ EVIDENCE: Dict[str, Dict[str, Any]] = {
         "faults": [],
         "commands": ["faultline mcp-proxy-demo --fault process_exit"],
     },
+    "in_doubt": {
+        "modules": ["faultline.mcp_shim"],
+        "faults": [],
+        "commands": ["faultline mcp-proxy-demo --fault in_doubt"],
+    },
+    "fail_after": {
+        "modules": ["faultline.mcp_shim"],
+        "faults": [],
+        "commands": ["faultline mcp-proxy-demo --fault fail_after"],
+    },
+    "plan_shrink": {
+        "modules": ["faultline.shrink", "faultline.fault_plan"],
+        "faults": [],
+        "commands": ["faultline shrink"],
+    },
+    "corrupt_checkpoint": {
+        "modules": ["faultline.checkpoint"],
+        "faults": [],
+        "commands": ["faultline corrupt-checkpoint"],
+    },
     "stale_claim": {
         "modules": ["faultline.faults", "faultline.targets"],
         "faults": ["stale_claim"],

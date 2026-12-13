@@ -296,6 +296,8 @@ def run_mcp_proxy(
             "jitter",
             "tool_error",
             "process_exit",
+            "in_doubt",
+            "fail_after",
         )
         and o.method == "(response)"
     )

@@ -35,6 +35,8 @@ FAULT_KINDS = frozenset(
         "jitter",  # seeded delay in [0, delay_ms]
         "tool_error",  # MCP isError content (vs JSON-RPC error)
         "process_exit",  # kill upstream mid-flight
+        "in_doubt",  # agentchaos: upstream ran, response dropped → uncertain
+        "fail_after",  # havoc: upstream ran, client sees error (liar fail)
     }
 )
 
@@ -271,6 +273,43 @@ class McpStdioShim:
             )
             self.fault.applied -= 1
             return None
+        if kind == "in_doubt":
+            # agentchaos IN_DOUBT: effect may have landed; agent never learns
+            self.observations.append(
+                McpShimObservation(
+                    request_id=rid,
+                    method="(response)",
+                    fault_kind="in_doubt",
+                    upstream_forwarded=True,
+                    response_emitted=False,
+                    note="IN_DOUBT — upstream executed, response withheld",
+                )
+            )
+            self.fault.applied -= 1
+            return None
+        if kind == "fail_after":
+            # havoc fail_after: durable side-effect happened; agent sees failure
+            err = {
+                "jsonrpc": "2.0",
+                "id": rid,
+                "error": {
+                    "code": -32050,
+                    "message": "faultline.fail_after — liar failure after upstream",
+                    "data": {"__faultline_fail_after": True, "upstream_executed": True},
+                },
+            }
+            self.observations.append(
+                McpShimObservation(
+                    request_id=rid,
+                    method="(response)",
+                    fault_kind="fail_after",
+                    upstream_forwarded=True,
+                    response_emitted=True,
+                    note="FAIL_AFTER — client sees error; side-effect may exist",
+                )
+            )
+            self.fault.applied -= 1
+            return json.dumps(err, ensure_ascii=False)
         if kind == "timeout":
             # mcp-chaos spirit: hold long enough for agent timeout, then drop
             hold = int(self.fault.delay_ms or self.fault.timeout_ms or 0)

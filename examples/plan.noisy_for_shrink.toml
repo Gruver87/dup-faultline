@@ -1,0 +1,33 @@
+# Noisy multi-fault plan — shrink should keep only the write drop/in_doubt
+seed = "shrink-demo"
+max_faults = 16
+
+[[rules]]
+name = "noise-delay"
+tool = "list_tools"
+inject = "delay"
+occurrence = 1
+delay_ms = 1
+phase = "after_upstream"
+
+[[rules]]
+name = "noise-jitter"
+tool = "ping"
+inject = "jitter"
+occurrence = 1
+delay_ms = 2
+phase = "after_upstream"
+
+[[rules]]
+name = "lost-write"
+tool = "write_file"
+inject = "in_doubt"
+occurrence = 1
+phase = "after_upstream"
+
+[[rules]]
+name = "noise-empty"
+tool = "status"
+inject = "empty"
+occurrence = 1
+phase = "after_upstream"

@@ -1,5 +1,15 @@
 ﻿# Changelog — DUP Faultline
 
+## 0.2.16
+
+- Triple-auditor vs agentchaos / havoc / ChaosMCP:
+  - MCP shim **`in_doubt`** (upstream ran, response withheld)
+  - MCP shim **`fail_after`** (liar error after side-effect)
+  - **`faultline shrink`** Jepsen-style greedy/bisect plan minimizer
+  - **`faultline corrupt-checkpoint`** XOR byte flip + receipt
+  - Fault plan YAML + peer inject aliases (`drop_response`, `kill_process`, …)
+- Soak / PASS: **not** claimed
+
 ## 0.2.15
 
 - Triple-auditor vs mcp-chaos SSE / ChaosMCP redaction / process kill:

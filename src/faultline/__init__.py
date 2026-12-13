@@ -4,5 +4,5 @@ Certify fail-closed vs silent-green under injected faults.
 Never PASS. ready is always false. Not a security audit. Not soak.
 """
 
-__version__ = "0.2.15"
+__version__ = "0.2.16"
 __all__ = ["__version__"]
