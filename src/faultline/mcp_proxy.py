@@ -341,6 +341,13 @@ def run_mcp_proxy(
             "duplicate_tool_names",
             "huge_payload",
             "malformed_content",
+            "result_with_error",
+            "missing_jsonrpc",
+            "invalid_jsonrpc",
+            "ping_drop",
+            "elicitation_inject",
+            "sampling_inject",
+            "log_flood",
         )
         and o.method == "(response)"
     )
@@ -379,7 +386,13 @@ def run_mcp_proxy(
         1
         for o in shim.observations
         if o.fault_kind
-        in ("resources_inconsistency", "prompts_inconsistency", "cancel_ignore")
+        in (
+            "resources_inconsistency",
+            "prompts_inconsistency",
+            "cancel_ignore",
+            "second_initialize",
+            "batch_refuse",
+        )
         and o.method != "(response)"
         and (o.response_emitted or o.fault_kind == "cancel_ignore")
     )
@@ -521,6 +534,8 @@ def demo_upstream_echo_once() -> List[str]:
         "    print(json.dumps({'jsonrpc':'2.0','id':m.get('id'),"
         "'result':{'protocolVersion':'2024-11-05','capabilities':{'tools':{}},"
         "'serverInfo':{'name':'demo','version':'0'}}}), flush=True)\n"
+        "  elif meth=='ping':\n"
+        "    print(json.dumps({'jsonrpc':'2.0','id':m.get('id'),'result':{}}), flush=True)\n"
         "  elif meth=='resources/list':\n"
         "    print(json.dumps({'jsonrpc':'2.0','id':m.get('id'),"
         "'result':{'resources':[{'uri':'file://real','name':'real'}]}}), flush=True)\n"

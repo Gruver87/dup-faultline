@@ -210,6 +210,15 @@ def main(argv: Optional[List[str]] = None) -> int:
             "duplicate_tool_names",
             "huge_payload",
             "malformed_content",
+            "result_with_error",
+            "missing_jsonrpc",
+            "invalid_jsonrpc",
+            "batch_refuse",
+            "ping_drop",
+            "elicitation_inject",
+            "sampling_inject",
+            "log_flood",
+            "second_initialize",
         ],
     )
     p_proxy.add_argument("--match", default="tools/call", help="JSON-RPC method match")
@@ -310,6 +319,15 @@ def main(argv: Optional[List[str]] = None) -> int:
             "duplicate_tool_names",
             "huge_payload",
             "malformed_content",
+            "result_with_error",
+            "missing_jsonrpc",
+            "invalid_jsonrpc",
+            "batch_refuse",
+            "ping_drop",
+            "elicitation_inject",
+            "sampling_inject",
+            "log_flood",
+            "second_initialize",
         ],
     )
     p_proxydemo.add_argument(
@@ -920,6 +938,27 @@ def main(argv: Optional[List[str]] = None) -> int:
                 '"params":{"requestId":1}}\n'
             )
             match = "tools/call"
+        elif fault == "ping_drop":
+            client_in = io.StringIO(
+                '{"jsonrpc":"2.0","id":1,"method":"ping","params":{}}\n'
+            )
+            match = "ping"
+        elif fault == "second_initialize":
+            client_in = io.StringIO(
+                '{"jsonrpc":"2.0","id":1,"method":"initialize",'
+                '"params":{"protocolVersion":"2024-11-05","capabilities":{},'
+                '"clientInfo":{"name":"fl","version":"0"}}}\n'
+                '{"jsonrpc":"2.0","id":2,"method":"initialize",'
+                '"params":{"protocolVersion":"2024-11-05","capabilities":{},'
+                '"clientInfo":{"name":"fl","version":"0"}}}\n'
+            )
+            match = "initialize"
+        elif fault == "batch_refuse":
+            client_in = io.StringIO(
+                '[{"jsonrpc":"2.0","id":1,"method":"ping","params":{}},'
+                '{"jsonrpc":"2.0","id":2,"method":"ping","params":{}}]\n'
+            )
+            match = "ping"
         else:
             client_in = io.StringIO(
                 '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{}}\n'

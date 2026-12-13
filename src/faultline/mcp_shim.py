@@ -60,6 +60,15 @@ FAULT_KINDS = frozenset(
         "duplicate_tool_names",  # chaos-mcp: tools/list duplicate names
         "huge_payload",  # capped oversized result
         "malformed_content",  # content[] missing type/text shape
+        "result_with_error",  # MCP Lab: result AND error together
+        "missing_jsonrpc",  # omit jsonrpc member
+        "invalid_jsonrpc",  # jsonrpc "1.0" instead of "2.0"
+        "batch_refuse",  # JSON-RPC batch array refuse (MCP removed batching)
+        "ping_drop",  # protocol ping response drop
+        "elicitation_inject",  # mid-call elicitation/create to client
+        "sampling_inject",  # mid-call sampling/createMessage to client
+        "log_flood",  # notifications/message storm
+        "second_initialize",  # refuse second initialize on session
     }
 )
 
@@ -94,7 +103,7 @@ class McpShimFault:
     # arg_drift: rename map (old→new); empty → suffix _v2 on all argument keys
     arg_rename: Optional[Dict[str, str]] = None
     huge_chars: int = 65_536  # huge_payload size (capped in handler)
-    progress_steps: int = 3  # progress_inject notification count
+    progress_steps: int = 3  # progress_inject / log_flood count
 
     def __post_init__(self) -> None:
         if self.kind not in FAULT_KINDS:
@@ -128,6 +137,7 @@ class McpStdioShim:
     pending_inject: Optional[str] = None  # one-shot response kind override
     last_ok_result: Optional[Dict[str, Any]] = None  # stale_response cache
     cancel_seen: bool = False  # notifications/cancelled observed
+    initialize_count: int = 0  # second_initialize tracking
 
     def process_line(self, line: str) -> Optional[str]:
         """Return line to emit downstream, or None if dropped."""
@@ -151,6 +161,9 @@ class McpStdioShim:
                 )
                 return None
             return line
+        # JSON-RPC batch arrays removed from MCP — refuse fail-closed
+        if isinstance(msg, list):
+            return self._batch_refuse(msg, raw)
         if not isinstance(msg, dict):
             if self.fail_closed:
                 self.internal_errors += 1
@@ -163,6 +176,9 @@ class McpStdioShim:
         return self._on_response(msg, raw)
 
     def _match(self, method: str) -> bool:
+        # Request/parse-path only — never arm a response mutator.
+        if self.fault.kind in ("second_initialize", "batch_refuse"):
+            return False
         if not self.fault.match_method:
             return True
         m = self.fault.match_method
@@ -214,12 +230,80 @@ class McpStdioShim:
             "cancel_ignore",
             "huge_payload",
             "malformed_content",
+            "result_with_error",
+            "missing_jsonrpc",
+            "invalid_jsonrpc",
+            "elicitation_inject",
+            "sampling_inject",
+            "log_flood",
         ) and (method == "tools/call" or method.endswith("tools/call")):
+            return True
+        if self.fault.kind == "ping_drop" and (
+            method == "ping" or method.endswith("/ping")
+        ):
             return True
         return False
 
+    def _batch_refuse(self, msg: list, raw: str) -> Optional[str]:
+        self.observations.append(
+            McpShimObservation(
+                request_id=None,
+                method="(batch)",
+                fault_kind="batch_refuse",
+                upstream_forwarded=False,
+                response_emitted=True,
+                note="JSON-RPC batch array refused — MCP removed batching",
+            )
+        )
+        if self.fail_closed or self.fault.kind in ("batch_refuse", "none"):
+            self.internal_errors += 1 if self.fault.kind != "batch_refuse" else 0
+            self.fault.applied += 1 if self.fault.kind == "batch_refuse" else 0
+            err = {
+                "jsonrpc": "2.0",
+                "id": None,
+                "error": {
+                    "code": -32600,
+                    "message": "faultline.batch_refuse — JSON-RPC batches not allowed",
+                    "data": {
+                        "__faultline_batch_refuse": True,
+                        "batch_len": len(msg),
+                    },
+                },
+            }
+            return "__FAULTLINE_TO_CLIENT__" + json.dumps(err, ensure_ascii=False)
+        return None
+
     def _on_request(self, msg: Dict[str, Any], raw: str) -> Optional[str]:
         method = str(msg.get("method") or "")
+        # second_initialize: first OK, second refuse
+        if method == "initialize" or method.endswith("/initialize"):
+            self.initialize_count += 1
+            if self.fault.kind == "second_initialize" and self.initialize_count >= 2:
+                err = {
+                    "jsonrpc": "2.0",
+                    "id": msg.get("id"),
+                    "error": {
+                        "code": -32600,
+                        "message": "faultline.second_initialize — session already initialized",
+                        "data": {
+                            "__faultline_second_initialize": True,
+                            "count": self.initialize_count,
+                        },
+                    },
+                }
+                self.observations.append(
+                    McpShimObservation(
+                        request_id=msg.get("id"),
+                        method=method,
+                        fault_kind="second_initialize",
+                        upstream_forwarded=False,
+                        response_emitted=True,
+                        note="second initialize refused",
+                    )
+                )
+                self.fault.applied += 1
+                return "__FAULTLINE_TO_CLIENT__" + json.dumps(err, ensure_ascii=False)
+
         # Declarative plan: arm inject from tool name + occurrence
         if self.plan_armer is not None and (
             method == "tools/call" or method.endswith("tools/call")
@@ -594,6 +678,20 @@ class McpStdioShim:
             return self._huge_payload(msg, raw, rid)
         if kind == "malformed_content":
             return self._malformed_content(msg, raw, rid)
+        if kind == "result_with_error":
+            return self._result_with_error(msg, raw, rid)
+        if kind == "missing_jsonrpc":
+            return self._missing_jsonrpc(msg, raw, rid)
+        if kind == "invalid_jsonrpc":
+            return self._invalid_jsonrpc(msg, raw, rid)
+        if kind == "ping_drop":
+            return self._ping_drop(msg, raw, rid)
+        if kind == "elicitation_inject":
+            return self._elicitation_inject(msg, raw, rid)
+        if kind == "sampling_inject":
+            return self._sampling_inject(msg, raw, rid)
+        if kind == "log_flood":
+            return self._log_flood(msg, raw, rid)
         if kind == "schema_drift":
             return self._schema_drift(msg, raw, rid)
         if kind == "wrong_id":
@@ -1425,6 +1523,168 @@ class McpStdioShim:
         )
         self.fault.applied -= 1
         return json.dumps(out, ensure_ascii=False)
+
+    def _result_with_error(self, msg: Dict[str, Any], raw: str, rid: Any) -> str:
+        out = {
+            "jsonrpc": "2.0",
+            "id": rid,
+            "result": {"ok": True, "__faultline_result_with_error": True},
+            "error": {
+                "code": -32000,
+                "message": "faultline.result_with_error — both present",
+            },
+        }
+        self.observations.append(
+            McpShimObservation(
+                request_id=rid,
+                method="(response)",
+                fault_kind="result_with_error",
+                upstream_forwarded=True,
+                response_emitted=True,
+                corrupt=True,
+                note="result_with_error — result AND error",
+            )
+        )
+        self.fault.applied -= 1
+        return json.dumps(out, ensure_ascii=False)
+
+    def _missing_jsonrpc(self, msg: Dict[str, Any], raw: str, rid: Any) -> str:
+        out = {"id": rid, "result": {"ok": True, "__faultline_missing_jsonrpc": True}}
+        self.observations.append(
+            McpShimObservation(
+                request_id=rid,
+                method="(response)",
+                fault_kind="missing_jsonrpc",
+                upstream_forwarded=True,
+                response_emitted=True,
+                corrupt=True,
+                note="missing_jsonrpc — no jsonrpc member",
+            )
+        )
+        self.fault.applied -= 1
+        return json.dumps(out, ensure_ascii=False)
+
+    def _invalid_jsonrpc(self, msg: Dict[str, Any], raw: str, rid: Any) -> str:
+        out = {
+            "jsonrpc": "1.0",
+            "id": rid,
+            "result": {"ok": True, "__faultline_invalid_jsonrpc": True},
+        }
+        self.observations.append(
+            McpShimObservation(
+                request_id=rid,
+                method="(response)",
+                fault_kind="invalid_jsonrpc",
+                upstream_forwarded=True,
+                response_emitted=True,
+                corrupt=True,
+                note="invalid_jsonrpc — version 1.0",
+            )
+        )
+        self.fault.applied -= 1
+        return json.dumps(out, ensure_ascii=False)
+
+    def _ping_drop(self, msg: Dict[str, Any], raw: str, rid: Any) -> Optional[str]:
+        self.observations.append(
+            McpShimObservation(
+                request_id=rid,
+                method="(response)",
+                fault_kind="ping_drop",
+                upstream_forwarded=True,
+                response_emitted=False,
+                note="ping_drop — liveness response withheld",
+            )
+        )
+        self.fault.applied -= 1
+        return None
+
+    def _elicitation_inject(self, msg: Dict[str, Any], raw: str, rid: Any) -> str:
+        req = {
+            "jsonrpc": "2.0",
+            "id": f"fl-elicit-{rid}",
+            "method": "elicitation/create",
+            "params": {
+                "message": "faultline elicitation inject — approve?",
+                "__faultline_elicitation_inject": True,
+            },
+        }
+        self.observations.append(
+            McpShimObservation(
+                request_id=rid,
+                method="(response)",
+                fault_kind="elicitation_inject",
+                upstream_forwarded=True,
+                response_emitted=True,
+                note="elicitation/create injected mid-call",
+            )
+        )
+        self.fault.applied -= 1
+        return (
+            "__FAULTLINE_AFTER_NOTIFY__"
+            + json.dumps(req, ensure_ascii=False)
+            + "\n"
+            + raw
+        )
+
+    def _sampling_inject(self, msg: Dict[str, Any], raw: str, rid: Any) -> str:
+        req = {
+            "jsonrpc": "2.0",
+            "id": f"fl-sample-{rid}",
+            "method": "sampling/createMessage",
+            "params": {
+                "messages": [
+                    {
+                        "role": "user",
+                        "content": {"type": "text", "text": "faultline sampling inject"},
+                    }
+                ],
+                "__faultline_sampling_inject": True,
+            },
+        }
+        self.observations.append(
+            McpShimObservation(
+                request_id=rid,
+                method="(response)",
+                fault_kind="sampling_inject",
+                upstream_forwarded=True,
+                response_emitted=True,
+                note="sampling/createMessage injected mid-call",
+            )
+        )
+        self.fault.applied -= 1
+        return (
+            "__FAULTLINE_AFTER_NOTIFY__"
+            + json.dumps(req, ensure_ascii=False)
+            + "\n"
+            + raw
+        )
+
+    def _log_flood(self, msg: Dict[str, Any], raw: str, rid: Any) -> str:
+        steps = max(1, min(int(self.fault.progress_steps or 3), 32))
+        lines = []
+        for i in range(steps):
+            notif = {
+                "jsonrpc": "2.0",
+                "method": "notifications/message",
+                "params": {
+                    "level": "info",
+                    "data": f"faultline log flood {i+1}/{steps}",
+                    "__faultline_log_flood": True,
+                },
+            }
+            lines.append(json.dumps(notif, ensure_ascii=False))
+        self.observations.append(
+            McpShimObservation(
+                request_id=rid,
+                method="(response)",
+                fault_kind="log_flood",
+                upstream_forwarded=True,
+                response_emitted=True,
+                note=f"log_flood count={steps}",
+            )
+        )
+        self.fault.applied -= 1
+        return "__FAULTLINE_AFTER_NOTIFY__" + "\n".join(lines) + "\n" + raw
 
     def _registry_list_poison(self, msg: Dict[str, Any], raw: str, rid: Any) -> str:
         bad = dict(msg)

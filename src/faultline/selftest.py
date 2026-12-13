@@ -502,6 +502,42 @@ def run_selftest() -> Dict[str, Any]:
     cf = measure_context_friction({"tools": [{"name": "t"}]})
     add("context_friction", cf.get("verdict") == FAIL_CLOSED)
 
+    # 7r) 0.2.23 — JSON-RPC contract / ping / elicitation / second init
+    rwe = McpStdioShim(
+        fault=McpShimFault(kind="result_with_error", match_method="tools/call")
+    )
+    rwe.process_line('{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{}}')
+    rwe_out = rwe.process_line('{"jsonrpc":"2.0","id":1,"result":{"ok":true}}')
+    add(
+        "mcp_result_with_error",
+        bool(rwe_out and '"result"' in rwe_out and '"error"' in rwe_out),
+    )
+    bat = McpStdioShim(fault=McpShimFault(kind="batch_refuse"), fail_closed=True)
+    bat_out = bat.process_line(
+        '[{"jsonrpc":"2.0","id":1,"method":"ping"},{"jsonrpc":"2.0","id":2,"method":"ping"}]'
+    )
+    add(
+        "mcp_batch_refuse",
+        bool(bat_out and "__faultline_batch_refuse" in bat_out),
+    )
+    ping = McpStdioShim(fault=McpShimFault(kind="ping_drop", match_method="ping"))
+    ping.process_line('{"jsonrpc":"2.0","id":1,"method":"ping","params":{}}')
+    add("mcp_ping_drop", ping.process_line('{"jsonrpc":"2.0","id":1,"result":{}}') is None)
+    sinit = McpStdioShim(fault=McpShimFault(kind="second_initialize"))
+    sinit.process_line(
+        '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{}}'
+    )
+    sinit.process_line(
+        '{"jsonrpc":"2.0","id":1,"result":{"protocolVersion":"2024-11-05"}}'
+    )
+    s2 = sinit.process_line(
+        '{"jsonrpc":"2.0","id":2,"method":"initialize","params":{}}'
+    )
+    add(
+        "mcp_second_initialize",
+        bool(s2 and "__faultline_second_initialize" in s2),
+    )
+
     # 8) Seed stability + diagnose + compare + catalog
     from faultline.catalog import catalog_summary
     from faultline.compare import compare_signatures

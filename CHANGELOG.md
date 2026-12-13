@@ -1,5 +1,17 @@
 ﻿# Changelog — DUP Faultline
 
+## 0.2.23
+
+- Triple-auditor (Qwen / DeepSeek / principal) vs MCP Lab / Test Kitchen / SEPs:
+  - MCP shim **`result_with_error`** — result AND error together
+  - MCP shim **`missing_jsonrpc`** / **`invalid_jsonrpc`** (version 1.0)
+  - MCP shim **`batch_refuse`** — JSON-RPC batch arrays fail-closed (−32600)
+  - MCP shim **`ping_drop`** — protocol ping liveness withhold
+  - MCP shim **`elicitation_inject`** / **`sampling_inject`** mid-call
+  - MCP shim **`log_flood`** — capped `notifications/message`
+  - MCP shim **`second_initialize`** — refuse re-init on session
+- Soak / PASS: **not** claimed
+
 ## 0.2.22
 
 - Triple-auditor (Qwen / DeepSeek / principal) vs mcpfault / chaos-mcp / MCP Test Kitchen:

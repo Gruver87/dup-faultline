@@ -57,6 +57,15 @@ ALLOWED_INJECT = frozenset(
         "duplicate_tool_names",
         "huge_payload",
         "malformed_content",
+        "result_with_error",
+        "missing_jsonrpc",
+        "invalid_jsonrpc",
+        "batch_refuse",
+        "ping_drop",
+        "elicitation_inject",
+        "sampling_inject",
+        "log_flood",
+        "second_initialize",
     }
 )
 
