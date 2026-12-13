@@ -8,6 +8,7 @@ from __future__ import annotations
 import fnmatch
 import hashlib
 import json
+import re
 from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Any, Dict, List, Optional
@@ -38,6 +39,11 @@ ALLOWED_INJECT = frozenset(
         "schema_drift",
         "registry_inconsistency",
         "server_episode",
+        "burst_error",
+        "wrong_id",
+        "init_poison",
+        "stale_response",
+        "null_result",
     }
 )
 
@@ -76,6 +82,13 @@ class FaultPlan:
 def _tool_matches(pattern: str, tool_name: str) -> bool:
     if pattern == "*" or not pattern:
         return True
+    # ChaosMCP-style regex: re:pattern or regex:pattern
+    if pattern.startswith("re:") or pattern.startswith("regex:"):
+        expr = pattern.split(":", 1)[1]
+        try:
+            return re.search(expr, tool_name) is not None
+        except re.error as exc:
+            raise ValueError(f"invalid tool regex {expr!r}: {exc}") from exc
     if pattern == tool_name or tool_name.endswith(pattern) or pattern in tool_name:
         return True
     return fnmatch.fnmatch(tool_name, pattern)

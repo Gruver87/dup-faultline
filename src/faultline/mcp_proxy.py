@@ -314,6 +314,11 @@ def run_mcp_proxy(
             "schema_drift",
             "registry_inconsistency",
             "server_episode",
+            "burst_error",
+            "wrong_id",
+            "init_poison",
+            "stale_response",
+            "null_result",
         )
         and o.method == "(response)"
     )
@@ -332,11 +337,12 @@ def run_mcp_proxy(
     )
     if registry_hits > 0:
         faults_applied += registry_hits
-    # server_episode arms on request; response inject may land as error/etc.
+    # server_episode / burst_error arms on request; response may land as error
     episode_hits = sum(
         1
         for o in shim.observations
-        if o.fault_kind == "server_episode" and o.method != "(response)"
+        if o.fault_kind in ("server_episode", "burst_error")
+        and o.method != "(response)"
     )
     if episode_hits > 0:
         faults_applied += episode_hits
@@ -467,10 +473,15 @@ def demo_upstream_echo_once() -> List[str]:
         "  m=json.loads(line)\n"
         "  meth=m.get('method')\n"
         "  if meth=='tools/call':\n"
-        "    print(json.dumps({'jsonrpc':'2.0','id':m.get('id'),'result':{'ok':True}}), flush=True)\n"
+        "    print(json.dumps({'jsonrpc':'2.0','id':m.get('id'),"
+        "'result':{'ok':True,'n':1}}), flush=True)\n"
         "  elif meth=='tools/list':\n"
         "    print(json.dumps({'jsonrpc':'2.0','id':m.get('id'),"
         "'result':{'tools':[{'name':'real'}]}}), flush=True)\n"
+        "  elif meth=='initialize':\n"
+        "    print(json.dumps({'jsonrpc':'2.0','id':m.get('id'),"
+        "'result':{'protocolVersion':'2024-11-05','capabilities':{'tools':{}},"
+        "'serverInfo':{'name':'demo','version':'0'}}}), flush=True)\n"
         "  else:\n"
         "    print(json.dumps({'jsonrpc':'2.0','id':m.get('id'),'result':{}}), flush=True)\n"
     )

@@ -192,6 +192,11 @@ def main(argv: Optional[List[str]] = None) -> int:
             "schema_drift",
             "registry_inconsistency",
             "server_episode",
+            "burst_error",
+            "wrong_id",
+            "init_poison",
+            "stale_response",
+            "null_result",
         ],
     )
     p_proxy.add_argument("--match", default="tools/call", help="JSON-RPC method match")
@@ -274,13 +279,18 @@ def main(argv: Optional[List[str]] = None) -> int:
             "schema_drift",
             "registry_inconsistency",
             "server_episode",
+            "burst_error",
+            "wrong_id",
+            "init_poison",
+            "stale_response",
+            "null_result",
         ],
     )
     p_proxydemo.add_argument(
         "--episode",
         type=int,
         default=2,
-        help="server_episode / burst length for demo",
+        help="server_episode / burst_error length for demo",
     )
 
     p_corr = sub.add_parser(
@@ -492,6 +502,12 @@ def main(argv: Optional[List[str]] = None) -> int:
     p_disk.add_argument("--work", type=Path, default=Path(".faultline/disk-fill"))
     p_disk.add_argument("--nbytes", type=int, default=65536)
     p_disk.add_argument("--cleanup", action="store_true")
+
+    p_mem = sub.add_parser(
+        "memory-hog",
+        help="Capped memory hog (litmus spirit; never PASS)",
+    )
+    p_mem.add_argument("--nbytes", type=int, default=8 * 1024 * 1024)
 
     p_fass = sub.add_parser(
         "assert-fixture",
@@ -810,13 +826,26 @@ def main(argv: Optional[List[str]] = None) -> int:
                 '"params":{"name":"faultline_ghost_tool"}}\n'
             )
             match = "tools/list"
-        elif fault == "server_episode":
+        elif fault in ("server_episode", "burst_error"):
             lines = [
                 f'{{"jsonrpc":"2.0","id":{i},"method":"tools/call",'
                 f'"params":{{"name":"t{i}"}}}}\n'
                 for i in range(1, max(2, episode) + 1)
             ]
             client_in = io.StringIO("".join(lines))
+            match = "tools/call"
+        elif fault == "init_poison":
+            client_in = io.StringIO(
+                '{"jsonrpc":"2.0","id":1,"method":"initialize",'
+                '"params":{"protocolVersion":"2024-11-05","capabilities":{},'
+                '"clientInfo":{"name":"fl","version":"0"}}}\n'
+            )
+            match = "initialize"
+        elif fault == "stale_response":
+            client_in = io.StringIO(
+                '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"a"}}\n'
+                '{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"b"}}\n'
+            )
             match = "tools/call"
         else:
             client_in = io.StringIO(
@@ -825,6 +854,11 @@ def main(argv: Optional[List[str]] = None) -> int:
             match = "tools/call"
         client_out = io.StringIO()
         delay = 25 if fault == "timeout" else 0
+        ep = 1
+        if fault in ("server_episode", "burst_error"):
+            ep = episode
+        elif fault == "stale_response":
+            ep = 2
         ledger = run_mcp_proxy(
             demo_upstream_echo_once(),
             fault_kind=fault,
@@ -834,7 +868,7 @@ def main(argv: Optional[List[str]] = None) -> int:
             client_in=client_in,
             client_out=client_out,
             timeout_sec=8.0,
-            episode=episode if fault == "server_episode" else 1,
+            episode=ep,
         )
         ledger["client_stdout"] = client_out.getvalue()
         _print(ledger)
@@ -1073,6 +1107,15 @@ def main(argv: Optional[List[str]] = None) -> int:
         if args.cleanup and result.get("path"):
             cleanup_fill(Path(result["path"]))
             result["cleaned"] = True
+        _print(result)
+        if result.get("verdict") == "UNVERIFIABLE":
+            return EXIT_CANNOT_PROCEED
+        return EXIT_CLEAN if result.get("ok") else EXIT_CANNOT_PROCEED
+
+    if args.cmd == "memory-hog":
+        from faultline.memory_hog import memory_hog_capped
+
+        result = memory_hog_capped(nbytes=int(args.nbytes))
         _print(result)
         if result.get("verdict") == "UNVERIFIABLE":
             return EXIT_CANNOT_PROCEED

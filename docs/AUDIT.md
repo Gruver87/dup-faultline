@@ -102,6 +102,7 @@ P0/P1 closed in 0.2.16: in_doubt, fail_after, plan shrink, corrupt-checkpoint, Y
 P0/P1 closed in 0.2.17: drop_field, notify_dup, episode burst, fuzz-seeds, PyPI OIDC workflow.  
 P0 closed in 0.2.18: reverse-GET Streamable-HTTP to real loopback upstream + event faults.  
 P0/P1 closed in 0.2.19: server_episode, registry_inconsistency, plan probability/priority, Last-Event-ID + session DELETE, shim schema_drift, capped disk-fill.  
+P0/P1 closed in 0.2.20: wrong_id, burst_error, init_poison, stale_response, null_result, plan regex, capped memory-hog.  
 Still open (P2): multi-hop non-loopback upstream (refused by design).
 
 ---

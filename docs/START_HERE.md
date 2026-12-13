@@ -50,7 +50,11 @@ faultline run --junit .faultline/honesty.xml --portrait .faultline/portrait
 | `fuzz-seeds` | Unique honesty rupture classes (no %) |
 | `corrupt-checkpoint` | Flip bytes in durable checkpoint |
 | `disk-fill` | Capped loopback disk pressure (never PASS) |
+| `memory-hog` | Capped process memory pressure (never PASS) |
 | `mcp-proxy-demo --fault server_episode` | Correlated multi-tool burst |
+| `mcp-proxy-demo --fault burst_error` | Temporal error burst |
+| `mcp-proxy-demo --fault wrong_id` | Response id mismatch |
+| `mcp-proxy-demo --fault init_poison` | Initialize handshake lie |
 | `mcp-proxy-demo --fault registry_inconsistency` | Ghost tool list≠call |
 | `network-toxic --mode packet_loss` | Every-N drop (Toxiproxy spirit) |
 | `init` / `demo` | Scaffold / one-shot artifacts |

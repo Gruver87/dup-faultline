@@ -216,6 +216,41 @@ EVIDENCE: Dict[str, Dict[str, Any]] = {
         "faults": [],
         "commands": ["faultline disk-fill"],
     },
+    "wrong_id": {
+        "modules": ["faultline.mcp_shim"],
+        "faults": [],
+        "commands": ["faultline mcp-proxy-demo --fault wrong_id"],
+    },
+    "burst_error": {
+        "modules": ["faultline.mcp_shim"],
+        "faults": [],
+        "commands": ["faultline mcp-proxy-demo --fault burst_error"],
+    },
+    "init_poison": {
+        "modules": ["faultline.mcp_shim"],
+        "faults": [],
+        "commands": ["faultline mcp-proxy-demo --fault init_poison"],
+    },
+    "stale_response": {
+        "modules": ["faultline.mcp_shim"],
+        "faults": [],
+        "commands": ["faultline mcp-proxy-demo --fault stale_response"],
+    },
+    "null_result": {
+        "modules": ["faultline.mcp_shim"],
+        "faults": [],
+        "commands": ["faultline mcp-proxy-demo --fault null_result"],
+    },
+    "plan_regex": {
+        "modules": ["faultline.fault_plan"],
+        "faults": [],
+        "commands": ["faultline plan validate"],
+    },
+    "memory_hog_capped": {
+        "modules": ["faultline.memory_hog"],
+        "faults": [],
+        "commands": ["faultline memory-hog"],
+    },
     "stale_claim": {
         "modules": ["faultline.faults", "faultline.targets"],
         "faults": ["stale_claim"],

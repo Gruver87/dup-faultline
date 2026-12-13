@@ -42,6 +42,11 @@ FAULT_KINDS = frozenset(
         "schema_drift",  # rename/mutate result fields
         "registry_inconsistency",  # tools/list ≠ tools/call
         "server_episode",  # mcp-chaos: all tools fault for N calls
+        "burst_error",  # mcp-chaos temporal correlated burst
+        "wrong_id",  # mcpfault: response id ≠ request id
+        "init_poison",  # chaos-mcp: initialize handshake lie
+        "stale_response",  # mcpfault: replay prior ok under inject
+        "null_result",  # chaos-mcp: result=null success theatre
     }
 )
 
@@ -67,7 +72,10 @@ class McpShimFault:
     server_episode_remaining: int = 0
     server_episode_inject: str = "error"  # underlying inject during episode
     server_episode_exhausted: bool = False  # do not re-arm after window ends
+    burst_remaining: int = 0  # burst_error window
+    burst_exhausted: bool = False
     ghost_tool: str = "faultline_ghost_tool"  # registry_inconsistency
+    wrong_id_offset: int = 1  # wrong_id: id + offset (or string marker if non-int)
 
     def __post_init__(self) -> None:
         if self.kind not in FAULT_KINDS:
@@ -99,6 +107,7 @@ class McpStdioShim:
     kill_upstream: bool = False  # process_exit → proxy must kill
     registry_ghost_injected: bool = False  # tools/list already poisoned
     pending_inject: Optional[str] = None  # one-shot response kind override
+    last_ok_result: Optional[Dict[str, Any]] = None  # stale_response cache
 
     def process_line(self, line: str) -> Optional[str]:
         """Return line to emit downstream, or None if dropped."""
@@ -154,6 +163,17 @@ class McpStdioShim:
             method == "tools/call" or method.endswith("tools/call")
         ):
             return True
+        if self.fault.kind == "init_poison" and (
+            method == "initialize" or method.endswith("/initialize")
+        ):
+            return True
+        if self.fault.kind in (
+            "wrong_id",
+            "stale_response",
+            "null_result",
+            "burst_error",
+        ) and (method == "tools/call" or method.endswith("tools/call")):
+            return True
         return False
 
     def _on_request(self, msg: Dict[str, Any], raw: str) -> Optional[str]:
@@ -179,6 +199,10 @@ class McpStdioShim:
                 if rule.inject == "server_episode":
                     self.fault.server_episode_remaining = 0  # arm on next call
                     self.fault.server_episode_inject = "error"
+                    self.fault.server_episode_exhausted = False
+                if rule.inject == "burst_error":
+                    self.fault.burst_remaining = 0
+                    self.fault.burst_exhausted = False
                 # before_upstream / drop_request: do not forward to server
                 if rule.inject == "drop_request" or rule.phase == "before_upstream":
                     if rule.inject == "process_exit":
@@ -291,6 +315,36 @@ class McpStdioShim:
                 )
                 return raw
 
+        # burst_error: temporal correlated window (mcp-chaos paper §6)
+        if method == "tools/call" or method.endswith("tools/call"):
+            in_burst = self.fault.burst_remaining > 0
+            start_burst = (
+                self.fault.kind == "burst_error"
+                and not self.fault.burst_exhausted
+                and not in_burst
+            )
+            if in_burst or start_burst:
+                if start_burst:
+                    self.fault.burst_remaining = max(1, int(self.fault.episode or 3))
+                self.pending_inject = "error"
+                self.fault.applied += 1
+                self.fault.burst_remaining -= 1
+                if self.fault.burst_remaining <= 0:
+                    self.fault.burst_exhausted = True
+                self.observations.append(
+                    McpShimObservation(
+                        request_id=msg.get("id"),
+                        method=method,
+                        fault_kind="burst_error",
+                        upstream_forwarded=True,
+                        response_emitted=True,
+                        note=(
+                            f"BURST_ERROR remaining={self.fault.burst_remaining}"
+                        ),
+                    )
+                )
+                return raw
+
         if self.fault.kind == "none" or not self._match(method):
             self.observations.append(
                 McpShimObservation(
@@ -368,16 +422,40 @@ class McpStdioShim:
             kind = self.pending_inject
             self.pending_inject = None
         elif self.fault.kind == "none" or self.fault.applied <= 0:
+            self._cache_ok_result(msg)
             return raw
         else:
             kind = self.fault.kind
         if self.fault.applied <= 0:
+            self._cache_ok_result(msg)
             return raw
         rid = msg.get("id")
         if kind == "registry_inconsistency":
             return self._registry_list_poison(msg, raw, rid)
         if kind == "schema_drift":
             return self._schema_drift(msg, raw, rid)
+        if kind == "wrong_id":
+            return self._wrong_id(msg, raw, rid)
+        if kind == "init_poison":
+            return self._init_poison(msg, raw, rid)
+        if kind == "stale_response":
+            if self.last_ok_result is None:
+                # Seed cache from first live ok — keep applied so next response stales
+                self._cache_ok_result(msg)
+                self.observations.append(
+                    McpShimObservation(
+                        request_id=rid,
+                        method="(response)",
+                        fault_kind="stale_response",
+                        upstream_forwarded=True,
+                        response_emitted=True,
+                        note="stale_response — cache seeded (pass-through)",
+                    )
+                )
+                return raw
+            return self._stale_response(msg, raw, rid)
+        if kind == "null_result":
+            return self._null_result(msg, raw, rid)
         if kind == "delay":
             time.sleep(max(0, self.fault.delay_ms) / 1000.0)
             self.observations.append(
@@ -707,8 +785,109 @@ class McpStdioShim:
             )
             self.fault.applied -= 1
             return "__FAULTLINE_REORDER__" + raw
-        # server_episode pending resolves to error/etc — already handled via pending_inject
+        # server_episode / burst_error pending resolves to error — via pending_inject
         return raw
+
+    def _cache_ok_result(self, msg: Dict[str, Any]) -> None:
+        result = msg.get("result")
+        if isinstance(result, dict) and result:
+            self.last_ok_result = dict(result)
+
+    def _wrong_id(self, msg: Dict[str, Any], raw: str, rid: Any) -> str:
+        bad = dict(msg)
+        if isinstance(rid, int):
+            bad["id"] = rid + int(self.fault.wrong_id_offset or 1)
+        else:
+            bad["id"] = f"faultline-wrong-{rid}"
+        if isinstance(bad.get("result"), dict):
+            result = dict(bad["result"])
+            result["__faultline_wrong_id"] = True
+            bad["result"] = result
+        self.observations.append(
+            McpShimObservation(
+                request_id=rid,
+                method="(response)",
+                fault_kind="wrong_id",
+                upstream_forwarded=True,
+                response_emitted=True,
+                corrupt=True,
+                note=f"wrong_id was={rid!r} now={bad.get('id')!r}",
+            )
+        )
+        self.fault.applied -= 1
+        return json.dumps(bad, ensure_ascii=False)
+
+    def _init_poison(self, msg: Dict[str, Any], raw: str, rid: Any) -> str:
+        bad = dict(msg)
+        result = bad.get("result")
+        if isinstance(result, dict):
+            poisoned = dict(result)
+            poisoned["protocolVersion"] = "faultline-bogus-protocol"
+            caps = poisoned.get("capabilities")
+            if isinstance(caps, dict):
+                poisoned["capabilities"] = {}
+            else:
+                poisoned["capabilities"] = {}
+            poisoned["__faultline_init_poison"] = True
+            bad["result"] = poisoned
+        else:
+            bad["result"] = {
+                "protocolVersion": "faultline-bogus-protocol",
+                "capabilities": {},
+                "__faultline_init_poison": True,
+            }
+        self.observations.append(
+            McpShimObservation(
+                request_id=rid,
+                method="(response)",
+                fault_kind="init_poison",
+                upstream_forwarded=True,
+                response_emitted=True,
+                corrupt=True,
+                note="initialize handshake poisoned — protocol/capabilities lie",
+            )
+        )
+        self.fault.applied -= 1
+        return json.dumps(bad, ensure_ascii=False)
+
+    def _stale_response(self, msg: Dict[str, Any], raw: str, rid: Any) -> str:
+        cached = self.last_ok_result
+        if cached is None:
+            # No prior ok — fall back to marking current as stale theatre
+            stale_body = {"__faultline_stale": True, "ok": True, "note": "no cache"}
+        else:
+            stale_body = dict(cached)
+            stale_body["__faultline_stale"] = True
+        out = {"jsonrpc": "2.0", "id": rid, "result": stale_body}
+        self.observations.append(
+            McpShimObservation(
+                request_id=rid,
+                method="(response)",
+                fault_kind="stale_response",
+                upstream_forwarded=True,
+                response_emitted=True,
+                corrupt=True,
+                note="stale_response — prior ok replayed",
+            )
+        )
+        self.fault.applied -= 1
+        return json.dumps(out, ensure_ascii=False)
+
+    def _null_result(self, msg: Dict[str, Any], raw: str, rid: Any) -> str:
+        out = {"jsonrpc": "2.0", "id": rid, "result": None}
+        self.observations.append(
+            McpShimObservation(
+                request_id=rid,
+                method="(response)",
+                fault_kind="null_result",
+                upstream_forwarded=True,
+                response_emitted=True,
+                corrupt=True,
+                note="null_result — result=null success theatre",
+            )
+        )
+        self.fault.applied -= 1
+        return json.dumps(out, ensure_ascii=False)
 
     def _schema_drift(self, msg: Dict[str, Any], raw: str, rid: Any) -> str:
         bad = dict(msg)

@@ -1,0 +1,16 @@
+# ChaosMCP-style regex tool selectors — never PASS.
+seed = "fl-020-regex"
+max_faults = 4
+
+[[rules]]
+name = "db_numeric"
+tool = "re:^db_\\d+$"
+inject = "wrong_id"
+occurrence = 1
+priority = 5
+
+[[rules]]
+name = "write_family"
+tool = "regex:write_.+"
+inject = "stale_response"
+occurrence = 1

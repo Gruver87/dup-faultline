@@ -407,6 +407,44 @@ def run_selftest() -> Dict[str, Any]:
         df = fill_disk_capped(Path(td8), nbytes=1024)
         add("disk_fill_capped", df.get("verdict") == FAIL_CLOSED)
 
+    # 7o) 0.2.20 — wrong_id / burst / init / stale / null / regex / memory
+    from faultline.memory_hog import memory_hog_capped
+
+    wid = McpStdioShim(fault=McpShimFault(kind="wrong_id", match_method="tools/call"))
+    wid.process_line('{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{}}')
+    wid_out = wid.process_line('{"jsonrpc":"2.0","id":3,"result":{"ok":true}}')
+    add("mcp_wrong_id", bool(wid_out and json.loads(wid_out).get("id") == 4))
+    be = McpStdioShim(
+        fault=McpShimFault(kind="burst_error", match_method=None, episode=1)
+    )
+    be.process_line(
+        '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"a"}}'
+    )
+    be_out = be.process_line('{"jsonrpc":"2.0","id":1,"result":{"ok":true}}')
+    add("mcp_burst_error", bool(be_out and "error" in be_out))
+    ip = McpStdioShim(fault=McpShimFault(kind="init_poison", match_method="initialize"))
+    ip.process_line('{"jsonrpc":"2.0","id":1,"method":"initialize","params":{}}')
+    ip_out = ip.process_line(
+        '{"jsonrpc":"2.0","id":1,"result":{"protocolVersion":"2024-11-05",'
+        '"capabilities":{"tools":{}}}}'
+    )
+    add("mcp_init_poison", bool(ip_out and "faultline-bogus-protocol" in ip_out))
+    nr = McpStdioShim(fault=McpShimFault(kind="null_result", match_method="tools/call"))
+    nr.process_line('{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{}}')
+    nr_out = nr.process_line('{"jsonrpc":"2.0","id":1,"result":{"ok":true}}')
+    add("mcp_null_result", bool(nr_out and json.loads(nr_out).get("result") is None))
+    armer_re = PlanArmer(
+        FaultPlan(
+            seed="selftest-020",
+            rules=[
+                FaultRule(name="re", tool="re:^x\\d+$", inject="drop", occurrence=1)
+            ],
+        )
+    )
+    add("plan_regex", armer_re.on_tools_call("x9") is not None)
+    mh = memory_hog_capped(nbytes=256 * 1024)
+    add("memory_hog_capped", mh.get("verdict") == FAIL_CLOSED)
+
     # 8) Seed stability + diagnose + compare + catalog
     from faultline.catalog import catalog_summary
     from faultline.compare import compare_signatures

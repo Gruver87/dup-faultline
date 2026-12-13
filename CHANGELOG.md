@@ -1,6 +1,19 @@
 ﻿# Changelog — DUP Faultline
 
+## 0.2.20
+
+- Triple-auditor (Qwen / DeepSeek / principal) vs mcp-chaos / mcpfault / chaos-mcp / litmus:
+  - MCP shim **`wrong_id`** — response id ≠ request (correlation lie)
+  - MCP shim **`burst_error`** — temporal correlated error window
+  - MCP shim **`init_poison`** — initialize protocol/capabilities lie
+  - MCP shim **`stale_response`** — prior-ok cache replay
+  - MCP shim **`null_result`** — `result: null` theatre
+  - Fault plan **`re:` / `regex:`** tool selectors
+  - **`faultline memory-hog`** capped pressure probe (64 MiB hard cap)
+- Soak / PASS: **not** claimed
+
 ## 0.2.19
+
 
 - Triple-auditor (Qwen / DeepSeek / principal) vs mcp-chaos / ChaosMCP / litmus:
   - MCP shim **`server_episode`** — correlated multi-tool degradation burst
