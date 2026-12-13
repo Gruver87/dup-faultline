@@ -1,6 +1,6 @@
 ﻿# DUP Faultline
 
-**Version:** 0.2.24 · **Org:** [DUP Labs](https://github.com/Gruver87) · **Author:** Uladzimir Dabranski
+**Version:** 0.2.25 · **Org:** [DUP Labs](https://github.com/Gruver87) · **Author:** Uladzimir Dabranski
 
 [![ci](https://github.com/Gruver87/dup-faultline/actions/workflows/ci.yml/badge.svg)](https://github.com/Gruver87/dup-faultline/actions/workflows/ci.yml)
 
@@ -23,10 +23,12 @@ DUP Labs products refuse silent green. Faultline makes that refuse **measurable*
 
 A family with empty / SILENT_GREEN cells is **not** certified. Observed matrix ≠ audit ≠ 48h soak.
 
-## What’s new (0.2.0 → 0.2.24)
+## What’s new (0.2.0 → 0.2.25)
 
-| Steal from | Deliverable | DUP twist |
-|------------|-------------|-----------|
+Original code and product goal (honesty seismograph: `SILENT_GREEN` vs `FAIL_CLOSED`). The table maps **prior art** in industry chaos / MCP tooling to what Faultline re-implements from scratch with a stricter honesty twist — not a fork of those projects.
+
+| Prior art | What we built | Honesty twist |
+|-----------|---------------|---------------|
 | LitmusChaos / litmus-lite | Probe phases + mid-inject sample | Never PASS; hypothesis = DECLARED |
 | Chaos Mesh / Toxiproxy | Loopback toxic (+bandwidth/slicer) | Toxic + receipt + honesty judge |
 | ChaosMCP / mcp-chaos | **Live `mcp-proxy`** + correlate | Fail-closed default (invert fail-open); never PASS |

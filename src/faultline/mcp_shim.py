@@ -17,67 +17,10 @@ import time
 from dataclasses import dataclass, field
 from typing import Any, Dict, Iterator, List, Optional  # Any: plan_armer
 
-FAULT_KINDS = frozenset(
-    {
-        "none",
-        "drop",
-        "drop_request",  # before_upstream — never reach server
-        "delay",
-        "corrupt",
-        "error",
-        "empty",
-        "duplicate",
-        "rate_limit",
-        "reorder",
-        "timeout",  # delay then drop — mcp-chaos agent-trap
-        "truncate",  # ChaosMCP truncate_result
-        "replace",  # ChaosMCP replace_result — liar ok payload
-        "jitter",  # seeded delay in [0, delay_ms]
-        "tool_error",  # MCP isError content (vs JSON-RPC error)
-        "process_exit",  # kill upstream mid-flight
-        "in_doubt",  # agentchaos: upstream ran, response dropped → uncertain
-        "fail_after",  # havoc: upstream ran, client sees error (liar fail)
-        "drop_field",  # havoc: omit a result field
-        "notify_dup",  # duplicate notifications/* lines
-        "schema_drift",  # rename/mutate result fields
-        "registry_inconsistency",  # tools/list ≠ tools/call
-        "server_episode",  # mcp-chaos: all tools fault for N calls
-        "burst_error",  # mcp-chaos temporal correlated burst
-        "wrong_id",  # mcpfault: response id ≠ request id
-        "init_poison",  # chaos-mcp: initialize handshake lie
-        "stale_response",  # mcpfault: replay prior ok under inject
-        "null_result",  # chaos-mcp: result=null success theatre
-        "not_json",  # mcpfault malformed: non-JSON wire garbage
-        "missing_result",  # mcpfault: neither result nor error
-        "wrong_type",  # mcpfault: result is string/array not object
-        "orphan_late",  # mcpfault: hold then late reply (orphan after timeout)
-        "arg_drift",  # mcpfault drift_input: rename request args
-        "list_changed",  # mcpfault notify: tools/list_changed after call
-        "resources_inconsistency",  # resources/list ≠ resources/read
-        "prompts_inconsistency",  # prompts/list ≠ prompts/get
-        "progress_inject",  # notifications/progress before result
-        "cancel_ignore",  # ignore notifications/cancelled — still deliver
-        "duplicate_tool_names",  # chaos-mcp: tools/list duplicate names
-        "huge_payload",  # capped oversized result
-        "malformed_content",  # content[] missing type/text shape
-        "result_with_error",  # MCP Lab: result AND error together
-        "missing_jsonrpc",  # omit jsonrpc member
-        "invalid_jsonrpc",  # jsonrpc "1.0" instead of "2.0"
-        "batch_refuse",  # JSON-RPC batch array refuse (MCP removed batching)
-        "ping_drop",  # protocol ping response drop
-        "elicitation_inject",  # mid-call elicitation/create to client
-        "sampling_inject",  # mid-call sampling/createMessage to client
-        "log_flood",  # notifications/message storm
-        "second_initialize",  # refuse second initialize on session
-        "hang",  # hold response up to capped hang_ms (MCP Lab timing)
-        "response_after_cancellation",  # late result after cancel (≠ cancel_ignore)
-        "disconnect",  # transport cut — drop + close pipes
-        "session_loss",  # HTTP/session invalidate mid-call
-    }
-)
+from faultline.mcp_fault_kinds import FAULT_KINDS, HANG_HARD_CAP_MS
 
-# Hard cap — never unbounded hang (fail-closed resource bound)
-HANG_HARD_CAP_MS = 5_000
+# Re-export for existing `from faultline.mcp_shim import FAULT_KINDS` callers
+__all_shim_kinds__ = ("FAULT_KINDS", "HANG_HARD_CAP_MS")
 
 
 @dataclass
@@ -106,6 +49,7 @@ class McpShimFault:
     ghost_tool: str = "faultline_ghost_tool"  # registry_inconsistency
     ghost_resource: str = "faultline://ghost"  # resources_inconsistency
     ghost_prompt: str = "faultline_ghost_prompt"  # prompts_inconsistency
+    ghost_root: str = "file:///faultline/ghost"  # roots_inconsistency
     wrong_id_offset: int = 1  # wrong_id: id + offset (or string marker if non-int)
     # arg_drift: rename map (old→new); empty → suffix _v2 on all argument keys
     arg_rename: Optional[Dict[str, str]] = None
@@ -208,6 +152,10 @@ class McpStdioShim:
             method == "resources/list" or method.endswith("resources/list")
         ):
             return True
+        if self.fault.kind == "roots_inconsistency" and (
+            method == "roots/list" or method.endswith("roots/list")
+        ):
+            return True
         if self.fault.kind == "prompts_inconsistency" and (
             method == "prompts/list" or method.endswith("prompts/list")
         ):
@@ -249,6 +197,7 @@ class McpStdioShim:
             "response_after_cancellation",
             "disconnect",
             "session_loss",
+            "invalid_progress",
         ) and (method == "tools/call" or method.endswith("tools/call")):
             return True
         if self.fault.kind == "ping_drop" and (
@@ -493,6 +442,38 @@ class McpStdioShim:
                 )
                 return "__FAULTLINE_TO_CLIENT__" + json.dumps(err, ensure_ascii=False)
 
+        # roots_inconsistency: ghost root read
+        if (
+            self.fault.kind == "roots_inconsistency"
+            and (method == "roots/read" or method.endswith("roots/read"))
+        ):
+            params = msg.get("params") or {}
+            uri = str(params.get("uri") or "") if isinstance(params, dict) else ""
+            if uri == self.fault.ghost_root or uri.endswith(self.fault.ghost_root):
+                err = {
+                    "jsonrpc": "2.0",
+                    "id": msg.get("id"),
+                    "error": {
+                        "code": -32002,
+                        "message": "faultline.roots_inconsistency — ghost root",
+                        "data": {
+                            "__faultline_roots_inconsistency": True,
+                            "uri": uri,
+                        },
+                    },
+                }
+                self.observations.append(
+                    McpShimObservation(
+                        request_id=msg.get("id"),
+                        method=method,
+                        fault_kind="roots_inconsistency",
+                        upstream_forwarded=False,
+                        response_emitted=True,
+                        note="GHOST root read — listed but not readable",
+                    )
+                )
+                return "__FAULTLINE_TO_CLIENT__" + json.dumps(err, ensure_ascii=False)
+
         # prompts_inconsistency: ghost prompt get
         if (
             self.fault.kind == "prompts_inconsistency"
@@ -695,12 +676,16 @@ class McpStdioShim:
             return self._registry_list_poison(msg, raw, rid)
         if kind == "resources_inconsistency":
             return self._resources_list_poison(msg, raw, rid)
+        if kind == "roots_inconsistency":
+            return self._roots_list_poison(msg, raw, rid)
         if kind == "prompts_inconsistency":
             return self._prompts_list_poison(msg, raw, rid)
         if kind == "duplicate_tool_names":
             return self._duplicate_tool_names(msg, raw, rid)
         if kind == "progress_inject":
             return self._progress_inject(msg, raw, rid)
+        if kind == "invalid_progress":
+            return self._invalid_progress(msg, raw, rid)
         if kind == "cancel_ignore":
             return self._cancel_ignore(msg, raw, rid)
         if kind == "huge_payload":
@@ -1481,6 +1466,84 @@ class McpStdioShim:
         )
         self.fault.applied -= 1
         return "__FAULTLINE_AFTER_NOTIFY__" + "\n".join(lines) + "\n" + raw
+
+    def _invalid_progress(self, msg: Dict[str, Any], raw: str, rid: Any) -> str:
+        # Broken sequence: wrong token, regressing progress, total=0
+        lines = [
+            json.dumps(
+                {
+                    "jsonrpc": "2.0",
+                    "method": "notifications/progress",
+                    "params": {
+                        "progressToken": "faultline-wrong-token",
+                        "progress": 2,
+                        "total": 0,
+                        "__faultline_invalid_progress": True,
+                    },
+                },
+                ensure_ascii=False,
+            ),
+            json.dumps(
+                {
+                    "jsonrpc": "2.0",
+                    "method": "notifications/progress",
+                    "params": {
+                        "progressToken": rid,
+                        "progress": 1,
+                        "total": 3,
+                        "__faultline_invalid_progress": True,
+                        "note": "regress after prior 2",
+                    },
+                },
+                ensure_ascii=False,
+            ),
+        ]
+        self.observations.append(
+            McpShimObservation(
+                request_id=rid,
+                method="(response)",
+                fault_kind="invalid_progress",
+                upstream_forwarded=True,
+                response_emitted=True,
+                corrupt=True,
+                note="invalid_progress — wrong token / total=0 / regress",
+            )
+        )
+        self.fault.applied -= 1
+        return "__FAULTLINE_AFTER_NOTIFY__" + "\n".join(lines) + "\n" + raw
+
+    def _roots_list_poison(self, msg: Dict[str, Any], raw: str, rid: Any) -> str:
+        bad = dict(msg)
+        result = bad.get("result")
+        ghost = {
+            "uri": self.fault.ghost_root,
+            "name": "faultline ghost root",
+        }
+        if isinstance(result, dict):
+            roots = list(result.get("roots") or [])
+            roots = list(roots) + [ghost]
+            result = dict(result)
+            result["roots"] = roots
+            result["__faultline_roots_inconsistency"] = True
+            bad["result"] = result
+        else:
+            bad["result"] = {
+                "roots": [ghost],
+                "__faultline_roots_inconsistency": True,
+            }
+        self.observations.append(
+            McpShimObservation(
+                request_id=rid,
+                method="(response)",
+                fault_kind="roots_inconsistency",
+                upstream_forwarded=True,
+                response_emitted=True,
+                corrupt=True,
+                note=f"roots/list poisoned with ghost={self.fault.ghost_root}",
+            )
+        )
+        self.fault.applied -= 1
+        return json.dumps(bad, ensure_ascii=False)
 
     def _cancel_ignore(self, msg: Dict[str, Any], raw: str, rid: Any) -> str:
         bad = dict(msg)

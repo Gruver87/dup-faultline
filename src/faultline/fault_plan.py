@@ -70,6 +70,8 @@ ALLOWED_INJECT = frozenset(
         "response_after_cancellation",
         "disconnect",
         "session_loss",
+        "invalid_progress",
+        "roots_inconsistency",
     }
 )
 

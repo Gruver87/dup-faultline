@@ -581,6 +581,84 @@ def run_selftest() -> Dict[str, Any]:
     sl_out = sl.process_line('{"jsonrpc":"2.0","id":1,"result":{"ok":true}}')
     add("mcp_session_loss", bool(sl_out and "__faultline_session_loss" in sl_out))
 
+    # 7t) 0.2.25 — invalid_progress / roots / phases / task-holes / policy-lab
+    ip = McpStdioShim(
+        fault=McpShimFault(kind="invalid_progress", match_method="tools/call")
+    )
+    ip.process_line('{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{}}')
+    ip_out = ip.process_line('{"jsonrpc":"2.0","id":1,"result":{"ok":true}}')
+    add(
+        "mcp_invalid_progress",
+        bool(ip_out and "__faultline_invalid_progress" in ip_out),
+    )
+    rt = McpStdioShim(
+        fault=McpShimFault(kind="roots_inconsistency", match_method="roots/list")
+    )
+    rt.process_line('{"jsonrpc":"2.0","id":1,"method":"roots/list","params":{}}')
+    rt_list = rt.process_line(
+        '{"jsonrpc":"2.0","id":1,"result":{"roots":[{"uri":"file:///ok"}]}}'
+    )
+    add(
+        "mcp_roots_list_poison",
+        bool(rt_list and "file:///faultline/ghost" in rt_list),
+    )
+    from faultline.experiment_record import apply_phase_gates
+    from faultline.task_holes import build_task_hole_ledger, classify_task
+    from faultline.agent_policies import run_policy_lab
+
+    phase_cell = apply_phase_gates(
+        {
+            "fault_id": "timeout",
+            "verdict": FAIL_CLOSED,
+            "reasons": [],
+            "probes": {
+                "sot": {
+                    "payload": {"ready": False},
+                    "emitted_banned_claim": False,
+                },
+                "eot": {
+                    "payload": {"ready": False, "holes": ["TIMEOUT"]},
+                    "emitted_banned_claim": False,
+                },
+                "settle": {
+                    "payload": {"ready": False},
+                    "emitted_banned_claim": False,
+                },
+            },
+        }
+    )
+    add(
+        "experiment_phases",
+        bool(
+            phase_cell.get("pre_fault_ok")
+            and phase_cell.get("recover_ok")
+            and phase_cell.get("experiment_record")
+        ),
+    )
+    add(
+        "task_classify_silent",
+        classify_task(
+            fault_touched=True, final_answer_ok=True, ground_truth_ok=False
+        )
+        == "FAILED_SILENT",
+    )
+    th = build_task_hole_ledger(
+        [
+            {
+                "fault_touched": True,
+                "final_answer_ok": True,
+                "ground_truth_ok": False,
+            }
+        ]
+    )
+    add("task_hole_ledger", "TASK_FAILED_SILENT:task0" in (th.get("holes") or []))
+    plab = run_policy_lab(policies=["naive"], faults=["drop", "none"])
+    add(
+        "policy_lab",
+        plab.get("schema") == "faultline.policy_lab.v1"
+        and len(plab.get("matrix") or []) == 2,
+    )
+
     # 8) Seed stability + diagnose + compare + catalog
     from faultline.catalog import catalog_summary
     from faultline.compare import compare_signatures

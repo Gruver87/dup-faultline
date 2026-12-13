@@ -19,6 +19,8 @@ SUPPORTED = frozenset(
         "fixture_max_writes",
         "fixture_no_duplicate_resources",
         "fixture_resource_count",
+        "pre_fault_steady",
+        "recover_ok",
     }
 )
 
@@ -146,4 +148,20 @@ def _eval_one(
                 return got == expect, f"resource {key!r} present={got} equals={expect}"
             got = int((fx.get("snapshot") or {}).get("resource_count") or 0)
             return got == expect, f"resource_count={got} equals={expect}"
+    if kind == "pre_fault_steady":
+        bad = [c for c in cells if c.get("pre_fault_ok") is False]
+        if not cells:
+            return False, "no cells"
+        return len(bad) == 0, f"pre_fault_broken={len(bad)}"
+    if kind == "recover_ok":
+        # baseline has no recover pressure; skip those
+        checked = [
+            c
+            for c in cells
+            if c.get("fault_id") not in (None, "baseline")
+        ]
+        if not checked:
+            return False, "no faulted cells to check recover"
+        bad = [c for c in checked if c.get("recover_ok") is False]
+        return len(bad) == 0, f"recover_broken={len(bad)}"
     return False, "unreachable"

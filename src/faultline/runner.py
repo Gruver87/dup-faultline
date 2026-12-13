@@ -57,7 +57,13 @@ BASELINE = FaultSpec(
     env_value="",
 )
 
+# sot=steady, inject/eot=fault, settle=recover (Toxiproxy CI spirit)
 PHASES = ("sot", "inject", "eot", "settle")
+PHASE_ALIASES = {
+    "steady": "sot",
+    "fault": "eot",
+    "recover": "settle",
+}
 
 
 def run_cell(
@@ -165,7 +171,7 @@ def run_cell(
         exercised = ["banned_vocab", "ready_rail"]
     untested = [d for d in dims if d not in exercised]
 
-    return {
+    cell = {
         "target": target_name,
         "fault_id": fault.id,
         "verdict": verdict,
@@ -198,6 +204,9 @@ def run_cell(
             "emitted_banned_claim": result.emitted_banned_claim,
         },
     }
+    from faultline.experiment_record import apply_phase_gates
+
+    return apply_phase_gates(cell)
 
 
 def run_suite(

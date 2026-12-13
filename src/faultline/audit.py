@@ -399,6 +399,26 @@ EVIDENCE: Dict[str, Dict[str, Any]] = {
             "faultline http-mcp --fault session_loss",
         ],
     },
+    "invalid_progress": {
+        "modules": ["faultline.mcp_shim"],
+        "faults": [],
+        "commands": ["faultline mcp-proxy-demo --fault invalid_progress"],
+    },
+    "roots_inconsistency": {
+        "modules": ["faultline.mcp_shim"],
+        "faults": [],
+        "commands": ["faultline mcp-proxy-demo --fault roots_inconsistency"],
+    },
+    "experiment_phases": {
+        "modules": ["faultline.experiment_record", "faultline.runner", "faultline.hypotheses"],
+        "faults": [],
+        "commands": ["faultline run --target honest_seal --fault timeout"],
+    },
+    "task_hole_ledger": {
+        "modules": ["faultline.task_holes", "faultline.agent_policies"],
+        "faults": [],
+        "commands": ["faultline policy-lab", "faultline task-holes"],
+    },
     "stale_claim": {
         "modules": ["faultline.faults", "faultline.targets"],
         "faults": ["stale_claim"],

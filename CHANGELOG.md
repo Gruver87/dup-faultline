@@ -1,5 +1,15 @@
 ﻿# Changelog — DUP Faultline
 
+## 0.2.25
+
+- Triple-auditor Wave B+C (Qwen / DeepSeek / principal):
+  - MCP shim **`invalid_progress`** / **`roots_inconsistency`**
+  - Suite **experiment_record** steady→fault→recover + pre-fault / recover hard-fail
+  - Hypotheses **`pre_fault_steady`** / **`recover_ok`**
+  - **`faultline task-holes`** + **`faultline policy-lab`** (naive/retry, never %)
+  - Wave C: **`mcp_fault_kinds`** registry split; README Prior art (not Steal from)
+- Soak / PASS: **not** claimed
+
 ## 0.2.24
 
 - Triple-auditor Wave A (Qwen / DeepSeek / principal) vs MCP Lab timing/transport:

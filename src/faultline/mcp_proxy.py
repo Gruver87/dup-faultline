@@ -363,6 +363,8 @@ def run_mcp_proxy(
             "response_after_cancellation",
             "disconnect",
             "session_loss",
+            "invalid_progress",
+            "roots_inconsistency",
         )
         and o.method == "(response)"
     )
@@ -403,6 +405,7 @@ def run_mcp_proxy(
         if o.fault_kind
         in (
             "resources_inconsistency",
+            "roots_inconsistency",
             "prompts_inconsistency",
             "cancel_ignore",
             "response_after_cancellation",

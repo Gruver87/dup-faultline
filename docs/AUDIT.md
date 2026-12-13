@@ -1,6 +1,6 @@
 # Full auditor analysis — Faultline vs peers (from zero)
 
-**Date:** 2026-12-13 · **Product under audit:** dup-faultline 0.2.5→0.2.24  
+**Date:** 2026-12-13 · **Product under audit:** dup-faultline 0.2.5→0.2.25  
 **Stance:** fail-closed · never PASS · ready=false · not soak
 
 ---
@@ -107,8 +107,8 @@ P0/P1 closed in 0.2.21: not_json/missing_result/wrong_type, orphan_late, arg_dri
 P0/P1 closed in 0.2.22: resources/prompts inconsistency, progress_inject, cancel_ignore, duplicate/huge/malformed content, context-friction.  
 P0/P1 closed in 0.2.23: result_with_error, missing/invalid_jsonrpc, batch_refuse, ping_drop, elicitation/sampling inject, log_flood, second_initialize.  
 P0 closed in 0.2.24: hang, response_after_cancellation, disconnect, session_loss (MCP Lab timing/transport Wave A).  
-Still open (P1 Wave B): invalid_progress, roots_inconsistency, recover phases, agent-task hole ledger.  
-Still open (P2): multi-hop non-loopback upstream (refused by design).
+P1 closed in 0.2.25: invalid_progress, roots_inconsistency, experiment_record phases, task-holes/policy-lab, mcp_fault_kinds split.  
+Still open (P2): multi-hop non-loopback upstream (refused by design); optional further mcp_shim handler split.
 
 ---
 

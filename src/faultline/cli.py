@@ -223,6 +223,8 @@ def main(argv: Optional[List[str]] = None) -> int:
             "response_after_cancellation",
             "disconnect",
             "session_loss",
+            "invalid_progress",
+            "roots_inconsistency",
         ],
     )
     p_proxy.add_argument("--match", default="tools/call", help="JSON-RPC method match")
@@ -336,6 +338,8 @@ def main(argv: Optional[List[str]] = None) -> int:
             "response_after_cancellation",
             "disconnect",
             "session_loss",
+            "invalid_progress",
+            "roots_inconsistency",
         ],
     )
     p_proxydemo.add_argument(
@@ -579,6 +583,35 @@ def main(argv: Optional[List[str]] = None) -> int:
         type=Path,
         help="JSON file with tools/list result or {tools:[...]}",
     )
+
+    p_tholes = sub.add_parser(
+        "task-holes",
+        help="Agent-task hole ledger from JSON tasks (never %, never PASS)",
+    )
+    p_tholes.add_argument(
+        "tasks",
+        type=Path,
+        help="JSON list of {fault_touched,final_answer_ok,ground_truth_ok}",
+    )
+
+    p_pol = sub.add_parser(
+        "policy-lab",
+        help="Scripted naive/retry × fault hole matrix (no LLM, never %)",
+    )
+    p_pol.add_argument(
+        "--policy",
+        action="append",
+        dest="policies",
+        default=None,
+        choices=["naive", "retry"],
+    )
+    p_pol.add_argument(
+        "--fault",
+        action="append",
+        dest="policy_faults",
+        default=None,
+    )
+    p_pol.add_argument("--retry-budget", type=int, default=3)
 
     p_fass = sub.add_parser(
         "assert-fixture",
@@ -971,6 +1004,18 @@ def main(argv: Optional[List[str]] = None) -> int:
                 '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{}}\n'
             )
             match = "tools/call"
+        elif fault == "invalid_progress":
+            client_in = io.StringIO(
+                '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{}}\n'
+            )
+            match = "tools/call"
+        elif fault == "roots_inconsistency":
+            client_in = io.StringIO(
+                '{"jsonrpc":"2.0","id":1,"method":"roots/list","params":{}}\n'
+                '{"jsonrpc":"2.0","id":2,"method":"roots/read",'
+                '"params":{"uri":"file:///faultline/ghost"}}\n'
+            )
+            match = "roots/list"
         elif fault == "ping_drop":
             client_in = io.StringIO(
                 '{"jsonrpc":"2.0","id":1,"method":"ping","params":{}}\n'
@@ -1283,6 +1328,34 @@ def main(argv: Optional[List[str]] = None) -> int:
         if result.get("verdict") == "UNVERIFIABLE":
             return EXIT_CANNOT_PROCEED
         return EXIT_CLEAN if result.get("ok") else EXIT_CANNOT_PROCEED
+
+    if args.cmd == "task-holes":
+        from faultline.task_holes import build_task_hole_ledger
+
+        tasks = json.loads(args.tasks.read_text(encoding="utf-8"))
+        if isinstance(tasks, dict) and "tasks" in tasks:
+            tasks = tasks["tasks"]
+        result = build_task_hole_ledger(list(tasks))
+        _print(result)
+        if result.get("verdict") == "UNVERIFIABLE":
+            return EXIT_CANNOT_PROCEED
+        return EXIT_CLEAN
+
+    if args.cmd == "policy-lab":
+        from faultline.agent_policies import run_policy_lab
+
+        result = run_policy_lab(
+            policies=args.policies,
+            faults=args.policy_faults,
+            retry_budget=int(args.retry_budget),
+        )
+        _print(result)
+        silent = int((result.get("task_holes") or {}).get("counts", {}).get("FAILED_SILENT") or 0)
+        if silent > 0:
+            # silent task fails are the diligence signal — still EXIT_CLEAN for lab
+            # (holes recorded); rupture only if caller wires hypotheses
+            pass
+        return EXIT_CLEAN
 
     if args.cmd == "assert-fixture":
         from faultline.fixture_assert import assert_fixture
