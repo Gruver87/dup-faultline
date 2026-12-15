@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "dup-faultline"
 version = "0.2.34"
-description = "Honesty chaos choreographer — certify fail-closed vs silent-green. Never PASS. DUP Labs."
+description = "Fault injection & chaos testing tool for MCP servers and CLI — detects silent failures (SILENT_GREEN) vs clean fail-closed exits."
 readme = "README.md"
 requires-python = ">=3.11"
 license = { text = "MIT" }
@@ -13,7 +13,7 @@ authors = [{ name = "DUP Labs", email = "gruver87@users.noreply.github.com" }]
 keywords = [
   "fail-closed",
   "chaos",
-  "honesty",
+  "fault-injection",
   "evidence",
   "mcp",
   "dup-labs",
