@@ -1,5 +1,10 @@
 ﻿# Changelog — DUP Faultline
 
+## 0.2.34
+
+- Product README: fault-injection tool positioning (timeout / corrupt / disk full /
+  schema drift); drop seismograph / «peers sell lies» hero rhetoric.
+
 ## 0.2.33
 
 - Honesty Console: **Stop terminates the child suite process** (not a cooperative flag). Partial artifacts may remain; not PASS.
